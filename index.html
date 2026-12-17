@@ -1,0 +1,1992 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f59e0b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Beer Tracker">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🍺%3C/text%3E%3C/svg%3E">
+  <title>Beer Tracker - บันทึกการดื่มเบียร์</title>
+  <script src="config.js"></script>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('beer_tracker_theme');
+        if (!t) t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        if (t === 'dark') document.documentElement.classList.add('dark');
+      } catch (e) {}
+    })();
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = { darkMode: 'class', theme: { extend: { fontFamily: { sans: ['Prompt', 'sans-serif'] } } } };
+  </script>
+  <style>
+    body { font-family: 'Prompt', sans-serif; -webkit-tap-highlight-color: transparent; }
+    .btn-tap { transition: transform .08s ease, background-color .15s, border-color .15s; }
+    .btn-tap:active { transform: scale(0.95); }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid #f59e0b; outline-offset: 2px; }
+    .skeleton { background: linear-gradient(90deg, rgba(148,163,184,.15) 25%, rgba(148,163,184,.3) 50%, rgba(148,163,184,.15) 75%); background-size: 200% 100%; animation: sk 1.2s infinite; }
+    @keyframes sk { to { background-position: -200% 0; } }
+    input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
+    details > summary { list-style: none; } details > summary::-webkit-details-marker { display: none; }
+    details[open] .chev { transform: rotate(90deg); }
+    .no-scrollbar::-webkit-scrollbar { display: none; } .no-scrollbar { scrollbar-width: none; }
+    input, select, textarea { font-size: 16px !important; } /* กัน iOS ซูมอัตโนมัติเวลาโฟกัสช่องกรอก */
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200 min-h-screen pb-24">
+
+  <!-- Gradients ที่ไอคอนภาชนะใช้ร่วมกัน -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="bt-beer" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fcd34d"/><stop offset="1" stop-color="#d97706"/></linearGradient>
+      <linearGradient id="bt-glass" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity=".15"/><stop offset="1" stop-color="#fff" stop-opacity=".45"/></linearGradient>
+      <linearGradient id="bt-can" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#94a3b8"/><stop offset=".3" stop-color="#f8fafc"/><stop offset=".65" stop-color="#cbd5e1"/><stop offset="1" stop-color="#64748b"/></linearGradient>
+      <linearGradient id="bt-band" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b45309"/><stop offset=".35" stop-color="#fbbf24"/><stop offset="1" stop-color="#92400e"/></linearGradient>
+      <linearGradient id="bt-bottle" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#451a03"/><stop offset=".3" stop-color="#b45309"/><stop offset=".55" stop-color="#92400e"/><stop offset="1" stop-color="#3b1702"/></linearGradient>
+      <linearGradient id="bt-cap" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#a16207"/><stop offset=".4" stop-color="#fde047"/><stop offset="1" stop-color="#a16207"/></linearGradient>
+    </defs>
+  </svg>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 backdrop-blur-md bg-white/80 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center text-2xl shadow-sm" aria-hidden="true">🍺</div>
+        <div>
+          <h1 class="font-bold text-lg leading-tight">Beer Tracker</h1>
+          <p class="text-sm text-slate-500 dark:text-slate-400">บันทึกปริมาณ & ค่าใช้จ่าย</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button type="button" onclick="toggleTheme()" id="themeBtn" class="btn-tap px-3 py-1.5 rounded-xl text-sm font-medium bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700">🌙 โหมดมืด</button>
+        <button type="button" onclick="logout()" id="logoutBtn" class="hidden btn-tap w-9 h-9 rounded-xl text-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700" aria-label="ออกจากระบบ (ลืมรหัสในเครื่องนี้)" title="ออกจากระบบ">🔑</button>
+      </div>
+    </div>
+    <div id="demoBanner" class="hidden bg-amber-100 dark:bg-amber-500/15 text-amber-900 dark:text-amber-200 text-[13px] text-center px-4 py-1.5">
+      โหมดทดลอง: ข้อมูลเก็บในเครื่องนี้เท่านั้น — ใส่ API_URL ใน config.js เพื่อเชื่อม Google Sheets
+    </div>
+  </header>
+
+  <main class="max-w-xl mx-auto px-4 pt-4 space-y-5">
+
+    <!-- ========== Quick Log ========== -->
+    <section id="logSection" data-tab-panel="log" class="scroll-mt-20 bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800 space-y-4" aria-labelledby="logTitle">
+      <div class="flex items-center justify-between">
+        <h2 id="logTitle" class="font-semibold text-base flex items-center gap-1.5"><span aria-hidden="true">⚡</span> บันทึกการดื่ม</h2>
+        <span id="savingBadge" class="hidden text-sm text-amber-600 dark:text-amber-400 font-medium animate-pulse">กำลังบันทึก...</span>
+      </div>
+
+      <!-- วันที่: แตะชิปเดียวจบ -->
+      <div>
+        <p class="text-[13px] text-slate-500 dark:text-slate-400 mb-1.5">วันที่ดื่ม</p>
+        <div id="dateChips" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <!-- ดื่มซ้ำ -->
+      <div id="repeatWrap" class="hidden">
+        <p class="text-[13px] text-slate-500 dark:text-slate-400 mb-1.5">🔁 ดื่มซ้ำ <span class="text-slate-400">— แตะครั้งเดียวบันทึกเลย</span></p>
+        <div id="repeatChips" class="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 pb-0.5"></div>
+      </div>
+
+      <!-- ยี่ห้อ -->
+      <div>
+        <p class="text-[13px] text-slate-500 dark:text-slate-400 mb-1.5"><span class="inline-flex w-4 h-4 mr-1 items-center justify-center rounded-full bg-amber-500 text-white text-xs font-bold">1</span>ยี่ห้อ</p>
+        <div id="brandButtons" class="flex flex-wrap gap-1.5" role="group" aria-label="ยี่ห้อเบียร์"></div>
+        <input type="text" id="customBrandInput" maxlength="50" placeholder="Brand name..." class="hidden mt-2 w-full text-sm px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-amber-400 dark:border-amber-500 focus:outline-none">
+      </div>
+
+      <!-- ราคา + จำนวน -->
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="logPrice" class="block text-[13px] text-slate-500 dark:text-slate-400 mb-1.5"><span class="inline-flex w-4 h-4 mr-1 items-center justify-center rounded-full bg-amber-500 text-white text-xs font-bold">2</span>ราคา/ชิ้น <span class="text-slate-400">(ไม่บังคับ)</span></label>
+          <div class="relative">
+            <input type="number" inputmode="decimal" min="0" step="any" id="logPrice" placeholder="ใช้ราคาล่าสุด" class="w-full text-sm pl-3 pr-8 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-amber-500 font-medium">
+            <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[13px] text-slate-400" aria-hidden="true">฿</span>
+          </div>
+        </div>
+        <div>
+          <p class="text-[13px] text-slate-500 dark:text-slate-400 mb-1.5">จำนวน</p>
+          <div id="qtyButtons" class="grid grid-cols-5 gap-1" role="group" aria-label="จำนวน"></div>
+        </div>
+      </div>
+      <div id="pricePresets" class="flex flex-wrap gap-1 -mt-2"></div>
+
+      <!-- เวลา & หมายเหตุ -->
+      <details id="moreDetails" class="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60">
+        <summary class="cursor-pointer select-none px-3 py-2 text-[13px] text-slate-600 dark:text-slate-300 flex items-center justify-between">
+          <span><span class="chev inline-block transition-transform">›</span> เวลา & หมายเหตุ</span>
+          <span id="moreSummary" class="text-slate-400"></span>
+        </summary>
+        <div class="grid grid-cols-12 gap-2 px-3 pb-3">
+          <div class="col-span-4">
+            <div class="flex items-center justify-between mb-1">
+              <label for="logTime" class="text-[13px] text-slate-500 dark:text-slate-400">เวลา</label>
+              <button type="button" onclick="setTimeNow()" class="text-[13px] font-medium text-amber-600 dark:text-amber-400 hover:underline">ตอนนี้</button>
+            </div>
+            <input type="time" id="logTime" class="w-full text-sm px-2 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-amber-500">
+          </div>
+          <div class="col-span-8">
+            <label for="logNote" class="block text-[13px] text-slate-500 dark:text-slate-400 mb-1">หมายเหตุ</label>
+            <input type="text" id="logNote" maxlength="200" placeholder="เช่น ร้านนั่งชิล, ซื้อกลับบ้าน" class="w-full text-sm px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-amber-500">
+          </div>
+        </div>
+      </details>
+
+      <!-- ภาชนะ -->
+      <div>
+        <p class="text-[13px] text-slate-500 dark:text-slate-400 mb-1.5"><span class="inline-flex w-4 h-4 mr-1 items-center justify-center rounded-full bg-amber-500 text-white text-xs font-bold">3</span>แตะภาชนะเพื่อบันทึกทันที</p>
+        <div id="drinkButtons" class="grid grid-cols-4 gap-1.5"></div>
+      </div>
+    </section>
+
+    <!-- ========== ดื่มกับกลุ่ม (หารเฉลี่ย) ========== -->
+    <details id="groupBox" data-tab-panel="group" open class="group-box bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+      <summary class="cursor-pointer select-none px-4 py-3 flex items-center justify-between gap-2">
+        <span class="font-semibold text-base flex items-center gap-1.5"><span class="chev inline-block transition-transform text-slate-400">›</span><span aria-hidden="true">👥</span> ดื่มกับกลุ่ม (หารเฉลี่ย)</span>
+        <span id="gPreview" class="text-[13px] text-amber-600 dark:text-amber-400 font-medium"></span>
+      </summary>
+
+      <div class="px-4 pb-4 space-y-3">
+        <p class="text-[13px] text-slate-500 dark:text-slate-400">ไม่รู้ว่าดื่มไปกี่ชิ้น? ใส่จำนวนคนและของทั้งโต๊ะ ระบบจะหารให้ และบันทึกส่วนของคุณเป็นรายการ (ใช้วันที่ เวลา ยี่ห้อจากด้านบน)</p>
+
+        <div>
+          <p class="text-[13px] text-slate-500 dark:text-slate-400 mb-1.5">จำนวนคน (รวมเรา)</p>
+          <div class="flex items-center gap-2">
+            <button type="button" id="gPeopleMinus" class="btn-tap w-10 h-10 shrink-0 rounded-xl bg-slate-100 dark:bg-slate-800 text-xl font-bold" aria-label="ลดจำนวนคน">−</button>
+            <input type="number" inputmode="numeric" min="1" max="30" value="2" id="gPeople" aria-label="จำนวนคน" class="field !w-20 text-center font-bold">
+            <button type="button" id="gPeoplePlus" class="btn-tap w-10 h-10 shrink-0 rounded-xl bg-slate-100 dark:bg-slate-800 text-xl font-bold" aria-label="เพิ่มจำนวนคน">+</button>
+          </div>
+        </div>
+
+        <div>
+          <p class="text-[13px] text-slate-500 dark:text-slate-400 mb-1.5">ของทั้งโต๊ะ <span class="text-slate-400">(เพิ่มได้หลายชนิด)</span></p>
+          <div id="gLines" class="space-y-2"></div>
+          <button type="button" id="gAddLine" class="btn-tap mt-2 w-full py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 text-sm text-slate-600 dark:text-slate-300 hover:border-amber-500">+ เพิ่มภาชนะอีกชนิด</button>
+        </div>
+
+        <div>
+          <label for="gTotal" class="block text-[13px] text-slate-500 dark:text-slate-400 mb-1.5">ยอดรวมทั้งโต๊ะ (฿) <span class="text-slate-400">ไม่บังคับ — ว่างไว้ = ประมาณจากราคาครั้งก่อน</span></label>
+          <input type="number" inputmode="decimal" min="0" step="any" id="gTotal" placeholder="เช่น 1400" class="field">
+        </div>
+
+        <div id="gResult" class="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 p-3 text-sm"></div>
+
+        <button type="button" id="gSaveBtn" class="btn-tap w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold">บันทึกส่วนของฉัน</button>
+      </div>
+    </details>
+
+    <!-- ========== สรุป ========== -->
+    <section id="summarySection" data-tab-panel="summary" class="scroll-mt-20 bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 overflow-hidden" aria-labelledby="summaryTitle">
+      <div class="px-4 pt-4 flex items-center justify-between gap-2">
+        <h2 id="summaryTitle" class="font-semibold text-base flex items-center gap-1.5"><span aria-hidden="true">📊</span> สรุปการดื่ม</h2>
+        <button type="button" id="customDateBtn" onclick="pickFilterDate()" class="btn-tap rounded-xl px-2.5 py-1 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">📅 เลือกวัน</button>
+      </div>
+      <div class="px-4 pt-3">
+        <div class="grid grid-cols-4 gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-sm" role="tablist" aria-label="ช่วงเวลา">
+          <button type="button" data-filter="today" class="filter-tab py-1.5 rounded-lg font-medium transition">วันนี้</button>
+          <button type="button" data-filter="yesterday" class="filter-tab py-1.5 rounded-lg font-medium transition">เมื่อวาน</button>
+          <button type="button" data-filter="7days" class="filter-tab py-1.5 rounded-lg font-medium transition">7 วัน</button>
+          <button type="button" data-filter="month" class="filter-tab py-1.5 rounded-lg font-medium transition">เดือนนี้</button>
+        </div>
+      </div>
+
+      <!-- ส่วนนี้คือภาพที่ได้จากปุ่ม "บันทึกรูป" -->
+      <div id="export-card" class="p-4 space-y-4 bg-white dark:bg-slate-900">
+        <div class="flex items-end justify-between gap-2">
+          <div>
+            <p class="text-[13px] text-slate-400">🍺 Beer Tracker</p>
+            <h3 id="periodTitle" class="text-lg font-bold leading-tight">วันนี้</h3>
+          </div>
+          <span id="badgeTotalItems" class="text-[13px] px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300 font-medium whitespace-nowrap">0 รายการ</span>
+        </div>
+
+        <!-- ตัวเลขหลัก 3 ตัว -->
+        <div class="grid grid-cols-3 rounded-2xl border border-slate-200 dark:border-slate-700/70 divide-x divide-slate-200 dark:divide-slate-700/70 text-center">
+          <div class="py-3 px-1">
+            <p class="text-[13px] text-slate-500 dark:text-slate-400">💧 ดื่มไป</p>
+            <p id="kpiVolume" class="text-2xl font-bold text-amber-600 dark:text-amber-400 tabular-nums leading-tight mt-0.5">0</p>
+            <p id="kpiVolumeSub" class="text-xs text-slate-400">ml</p>
+          </div>
+          <div class="py-3 px-1">
+            <p class="text-[13px] text-slate-500 dark:text-slate-400">💰 จ่ายไป</p>
+            <p id="kpiExpense" class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums leading-tight mt-0.5">0</p>
+            <p id="kpiExpenseSub" class="text-xs text-slate-400">บาท</p>
+          </div>
+          <div class="py-3 px-1">
+            <p class="text-[13px] text-slate-500 dark:text-slate-400">🧪 ดื่มมาตรฐาน*</p>
+            <p id="kpiStd" class="text-2xl font-bold text-sky-600 dark:text-sky-400 tabular-nums leading-tight mt-0.5">0</p>
+            <p id="kpiStdSub" class="text-xs text-slate-400">หน่วย</p>
+          </div>
+        </div>
+
+        <!-- ข้อสังเกตแบบภาษาพูด -->
+        <div id="insights" class="flex flex-wrap gap-1.5 text-[13px]"></div>
+
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <p id="chartTitle" class="text-sm font-medium text-slate-500 dark:text-slate-400">กราฟรายวัน</p>
+            <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg text-[13px]" role="group" aria-label="ข้อมูลกราฟ">
+              <button type="button" onclick="setChartMetric('volume')" id="metric-volume" class="px-2 py-0.5 rounded-md font-medium transition">ปริมาณ</button>
+              <button type="button" onclick="setChartMetric('price')" id="metric-price" class="px-2 py-0.5 rounded-md font-medium transition">ค่าใช้จ่าย</button>
+            </div>
+          </div>
+          <div class="h-40 w-full relative"><canvas id="dailyChart" aria-label="กราฟรายวัน" role="img"></canvas></div>
+        </div>
+
+        <details id="detailBox" class="rounded-xl border border-slate-200 dark:border-slate-700/70">
+          <summary class="cursor-pointer select-none px-3 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 flex items-center justify-between">
+            <span><span class="chev inline-block transition-transform">›</span> แยกตามยี่ห้อ & ภาชนะ</span>
+            <span id="detailHint" class="text-[13px] text-slate-400 font-normal"></span>
+          </summary>
+          <div class="px-3 pb-3 space-y-3">
+            <div id="brandBreakdown" class="space-y-1.5 text-sm"></div>
+            <div id="typeBreakdown" class="flex flex-wrap gap-1.5 text-sm pt-2 border-t border-slate-100 dark:border-slate-800"></div>
+          </div>
+        </details>
+
+        <p class="text-xs leading-relaxed text-slate-400 dark:text-slate-500">* 1 ดื่มมาตรฐาน = แอลกอฮอล์บริสุทธิ์ 10 กรัม (คิดที่ 5% ABV) ≈ เบียร์ 250 ml · ใช้เป็นแนวทางเท่านั้น</p>
+      </div>
+
+      <div class="px-4 pb-4 grid grid-cols-3 gap-2">
+        <button type="button" onclick="exportImage(this)" class="btn-tap flex items-center justify-center gap-1 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-medium"><span aria-hidden="true">🖼️</span> บันทึกรูป</button>
+        <button type="button" onclick="copyLineText()" class="btn-tap flex items-center justify-center gap-1 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-medium"><span aria-hidden="true">📋</span> คัดลอก</button>
+        <button type="button" onclick="shareToLine()" class="btn-tap flex items-center justify-center gap-1 py-2 rounded-xl bg-[#06C755] hover:opacity-90 text-white text-sm font-medium"><span aria-hidden="true">💬</span> ส่ง LINE</button>
+      </div>
+    </section>
+
+    <!-- ========== เป้าหมาย & ปฏิทินการดื่ม ========== -->
+    <section id="goalSection" data-tab-panel="goals" class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800 space-y-4" aria-labelledby="goalTitle">
+      <div class="flex items-center justify-between gap-2">
+        <h2 id="goalTitle" class="font-semibold text-base flex items-center gap-1.5"><span aria-hidden="true">🎯</span> เป้าหมาย</h2>
+        <span id="goalWeekRange" class="text-[13px] text-slate-400"></span>
+      </div>
+
+      <div class="space-y-3">
+        <div id="goalWeek"></div>
+        <div id="goalMonth"></div>
+      </div>
+
+      <details id="goalBox" class="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60">
+        <summary class="cursor-pointer select-none px-3 py-2 text-[13px] text-slate-600 dark:text-slate-300"><span class="chev inline-block transition-transform">›</span> ตั้งเป้าหมาย</summary>
+        <div class="px-3 pb-3 space-y-3">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="gsWeek" class="block text-[13px] text-slate-500 dark:text-slate-400 mb-1">ดื่มมาตรฐาน/สัปดาห์</label>
+              <input type="number" inputmode="decimal" min="0" step="any" id="gsWeek" placeholder="0 = ไม่ตั้ง" class="field">
+            </div>
+            <div>
+              <label for="gsMonth" class="block text-[13px] text-slate-500 dark:text-slate-400 mb-1">งบ/เดือน (฿)</label>
+              <input type="number" inputmode="decimal" min="0" step="any" id="gsMonth" placeholder="0 = ไม่ตั้ง" class="field">
+            </div>
+          </div>
+          <button type="button" id="gsSave" class="btn-tap w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold">บันทึกเป้าหมาย</button>
+        </div>
+      </details>
+
+      <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="heatPrev" class="btn-tap w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-xl leading-none" aria-label="เดือนก่อน">‹</button>
+            <p id="heatTitle" class="font-semibold text-sm min-w-[7rem] text-center"></p>
+            <button type="button" id="heatNext" class="btn-tap w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-xl leading-none" aria-label="เดือนถัดไป">›</button>
+          </div>
+          <span id="heatSummary" class="text-[13px] text-slate-400"></span>
+        </div>
+        <div class="grid grid-cols-7 gap-1 text-center text-[13px] text-slate-400 mb-1">
+          <span class="text-rose-400">อา</span><span>จ</span><span>อ</span><span>พ</span><span>พฤ</span><span>ศ</span><span>ส</span>
+        </div>
+        <div id="heatGrid" class="grid grid-cols-7 gap-1"></div>
+        <div class="mt-2 flex items-center justify-end gap-1 text-xs text-slate-400">
+          น้อย
+          <span class="w-3 h-3 rounded bg-slate-100 dark:bg-slate-800"></span>
+          <span class="w-3 h-3 rounded bg-amber-200 dark:bg-amber-900/60"></span>
+          <span class="w-3 h-3 rounded bg-amber-400 dark:bg-amber-600"></span>
+          <span class="w-3 h-3 rounded bg-amber-600 dark:bg-amber-500"></span>
+          มาก · แตะวันที่เพื่อดูสรุปวันนั้น
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== รายการ (ย่อ/ขยายได้) ========== -->
+    <section id="historySection" data-tab-panel="history" class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800">
+      <div class="flex items-center justify-between gap-2 p-4">
+        <button type="button" id="historyToggle" aria-expanded="true" aria-controls="historyBody" class="flex items-center gap-1.5 text-left min-w-0">
+          <span id="historyChev" class="inline-block transition-transform text-slate-400">›</span>
+          <span class="font-semibold text-base">📝 รายการ</span>
+          <span id="historyCount" class="text-[13px] text-slate-400 truncate"></span>
+        </button>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" id="expandAllBtn" class="hidden text-[13px] px-2 py-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"></button>
+          <button type="button" id="csvBtn" onclick="exportCsv()" class="text-[13px] px-2 py-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">⬇ CSV</button>
+          <button type="button" id="refreshBtn" onclick="loadData(true)" class="text-[13px] px-2 py-1 rounded-lg text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30">รีเฟรช</button>
+        </div>
+      </div>
+      <div id="historyBody" class="px-4 pb-4">
+        <div id="historyList" class="text-sm space-y-2"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- แถบแท็บด้านล่าง (มือถือ) -->
+  <nav id="tabBar" role="tablist" aria-label="เมนูหลัก" class="fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-[env(safe-area-inset-bottom)]">
+    <div class="max-w-xl mx-auto grid grid-cols-5">
+      <button type="button" role="tab" data-tab="log" aria-selected="true" class="tab-btn btn-tap flex flex-col items-center justify-center gap-0.5 py-2 text-xs font-medium"><span class="text-xl leading-none" aria-hidden="true">🍺</span>บันทึก</button>
+      <button type="button" role="tab" data-tab="group" aria-selected="false" class="tab-btn btn-tap flex flex-col items-center justify-center gap-0.5 py-2 text-xs font-medium"><span class="text-xl leading-none" aria-hidden="true">👥</span>กลุ่ม</button>
+      <button type="button" role="tab" data-tab="summary" aria-selected="false" class="tab-btn btn-tap flex flex-col items-center justify-center gap-0.5 py-2 text-xs font-medium"><span class="text-xl leading-none" aria-hidden="true">📊</span>สรุป</button>
+      <button type="button" role="tab" data-tab="goals" aria-selected="false" class="tab-btn btn-tap flex flex-col items-center justify-center gap-0.5 py-2 text-xs font-medium"><span class="text-xl leading-none" aria-hidden="true">🎯</span>เป้า</button>
+      <button type="button" role="tab" data-tab="history" aria-selected="false" class="tab-btn btn-tap flex flex-col items-center justify-center gap-0.5 py-2 text-xs font-medium"><span class="text-xl leading-none" aria-hidden="true">📝</span>รายการ</button>
+    </div>
+  </nav>
+
+  <!-- Edit Modal -->
+  <div id="editModal" class="fixed inset-0 z-40 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+    <form id="editForm" class="w-full max-w-md bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl p-4 space-y-3 shadow-xl border border-slate-200 dark:border-slate-800 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 id="editTitle" class="font-semibold text-base">✏️ แก้ไขรายการ</h3>
+        <button type="button" onclick="closeEdit()" class="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="ปิด">✕</button>
+      </div>
+      <p id="editGroupTag" class="hidden text-[13px] text-amber-600 dark:text-amber-400 font-medium"></p>
+      <div class="grid grid-cols-12 gap-2">
+        <div class="col-span-8">
+          <p class="text-[13px] text-slate-500 dark:text-slate-400 mb-1">วันที่</p>
+          <button type="button" id="editDateBtn" onclick="pickEditDate()" class="field text-left">📅</button>
+        </div>
+        <div class="col-span-4">
+          <label for="editTime" class="block text-[13px] text-slate-500 dark:text-slate-400 mb-1">เวลา</label>
+          <input type="time" id="editTime" required class="field">
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label for="editBrand" class="block text-[13px] text-slate-500 dark:text-slate-400 mb-1">ยี่ห้อ</label>
+          <input type="text" id="editBrand" list="brandList" maxlength="50" class="field">
+          <datalist id="brandList"></datalist>
+        </div>
+        <div>
+          <label for="editType" class="block text-[13px] text-slate-500 dark:text-slate-400 mb-1">ภาชนะ</label>
+          <select id="editType" class="field"></select>
+        </div>
+        <div>
+          <label for="editVolume" class="block text-[13px] text-slate-500 dark:text-slate-400 mb-1">ปริมาณ (ml)</label>
+          <input type="number" inputmode="numeric" min="1" max="20000" id="editVolume" required class="field">
+        </div>
+        <div>
+          <label for="editPrice" class="block text-[13px] text-slate-500 dark:text-slate-400 mb-1">ค่าใช้จ่าย (บาท)</label>
+          <input type="number" inputmode="decimal" min="0" step="any" id="editPrice" class="field">
+        </div>
+      </div>
+      <div>
+        <label for="editNote" class="block text-[13px] text-slate-500 dark:text-slate-400 mb-1">หมายเหตุ</label>
+        <input type="text" id="editNote" maxlength="200" class="field">
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button type="button" onclick="closeEdit()" class="btn-tap flex-1 py-2.5 rounded-xl text-sm font-medium bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">ยกเลิก</button>
+        <button type="submit" id="editSaveBtn" class="btn-tap flex-1 py-2.5 rounded-xl text-sm font-semibold bg-amber-500 hover:bg-amber-600 text-white">บันทึกการแก้ไข</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Thai Calendar (พ.ศ.) -->
+  <div id="calSheet" class="fixed inset-0 z-[60] hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="calTitle">
+    <div class="w-full max-w-sm bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl p-4 shadow-xl border border-slate-200 dark:border-slate-800">
+      <div class="flex items-center justify-between mb-3">
+        <button type="button" id="calPrev" class="btn-tap w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-xl" aria-label="เดือนก่อน">‹</button>
+        <div class="text-center">
+          <p id="calTitle" class="font-semibold text-base"></p>
+          <p id="calHint" class="text-[13px] text-slate-400"></p>
+        </div>
+        <button type="button" id="calNext" class="btn-tap w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-xl" aria-label="เดือนถัดไป">›</button>
+      </div>
+      <div class="grid grid-cols-7 gap-1 text-center text-[13px] text-slate-400 mb-1">
+        <span class="text-rose-400">อา</span><span>จ</span><span>อ</span><span>พ</span><span>พฤ</span><span>ศ</span><span>ส</span>
+      </div>
+      <div id="calGrid" class="grid grid-cols-7 gap-1"></div>
+      <div class="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+        <div class="flex gap-1.5">
+          <button type="button" data-quick="0" class="cal-quick btn-tap px-3 py-1.5 rounded-xl text-sm font-medium bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">วันนี้</button>
+          <button type="button" data-quick="-1" class="cal-quick btn-tap px-3 py-1.5 rounded-xl text-sm font-medium bg-slate-100 dark:bg-slate-800">เมื่อวาน</button>
+        </div>
+        <button type="button" onclick="closeCalendar()" class="btn-tap px-3 py-1.5 rounded-xl text-sm font-medium text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">ปิด</button>
+      </div>
+      <p class="mt-2 text-xs text-slate-400 flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block"></span> = วันที่มีบันทึก</p>
+    </div>
+  </div>
+
+  <!-- ใส่รหัสเข้าใช้ (ครั้งแรกในแต่ละเครื่อง) -->
+  <div id="loginModal" class="fixed inset-0 z-[65] hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <form id="loginForm" class="w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl p-5 space-y-3 shadow-xl border border-slate-200 dark:border-slate-800">
+      <div class="text-4xl" aria-hidden="true">🔑</div>
+      <h3 id="loginTitle" class="font-bold text-lg">ใส่รหัสเข้าใช้</h3>
+      <p class="text-sm text-slate-500 dark:text-slate-400">รหัสได้จากการรันฟังก์ชัน <b>setupApiToken</b> ใน Apps Script ใส่ครั้งเดียว เครื่องนี้จะจำไว้</p>
+      <p id="loginError" class="hidden text-sm text-rose-600 dark:text-rose-400 font-medium"></p>
+      <input type="password" id="loginToken" required autocomplete="current-password" autocapitalize="off" spellcheck="false" placeholder="รหัสเข้าใช้" class="field">
+      <button type="submit" id="loginBtn" class="btn-tap w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-base font-semibold">เข้าใช้งาน</button>
+    </form>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" role="status" aria-live="polite" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-[70] hidden items-center gap-3 pl-4 pr-2 py-2 rounded-full bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-medium shadow-lg max-w-[80vw]">
+    <span id="toastMsg" class="truncate"></span>
+    <button type="button" id="toastAction" class="hidden shrink-0 px-2.5 py-1 rounded-full bg-amber-500 text-white font-semibold"></button>
+  </div>
+
+  <script>
+    'use strict';
+
+    /* ================== Config ================== */
+    const BRANDS = [
+      // ไทย
+      'Singha', 'Leo', 'Chang', 'Archa', 'Federbräu', 'Cheers', 'Tiger', 'Chalawan',
+      // นำเข้า / ยอดนิยม
+      'Heineken', 'Carlsberg', 'Asahi', 'Kirin', 'Sapporo', 'Hoegaarden', '1664 Blanc', 'Corona',
+      'San Miguel', 'Tsingtao', 'Budweiser', 'Guinness', 'Stella Artois', 'Paulaner', 'Erdinger'
+    ];
+    const BRANDS_SHOWN = 8; // จำนวนยี่ห้อที่โชว์ก่อนกด "ดูเพิ่ม"
+    const OTHER = '__other__';
+    // ชื่อไทยเดิม → อังกฤษ (ข้อมูลเก่าในชีต / ค่าที่จำไว้ในเครื่อง)
+    const LEGACY_BRANDS = {
+      'สิงห์': 'Singha', 'ลีโอ': 'Leo', 'ช้าง': 'Chang', 'ไฮเนเก้น': 'Heineken', 'อาซาฮี': 'Asahi',
+      'เชียร์': 'Cheers', 'ไทเกอร์': 'Tiger', 'โฮการ์เด้น': 'Hoegaarden', 'เฟดเดอร์บรอย': 'Federbräu',
+      'อื่นๆ': 'Other', 'ไม่ระบุยี่ห้อ': 'Unknown', 'ไม่ระบุ': 'Unknown'
+    };
+    const normBrand = b => { const s = String(b == null ? '' : b).trim(); return LEGACY_BRANDS[s] || s || 'Unknown'; };
+
+    /* ไอคอนภาชนะแบบ SVG (ขนาดสัมพันธ์กับปริมาณจริง) */
+    const ICONS = {
+      smallGlass: `
+        <path d="M14 32h20l-1.6 26a2 2 0 0 1-2 1.9H17.6a2 2 0 0 1-2-1.9z" fill="url(#bt-glass)" stroke="#94a3b8" stroke-width="1.2"/>
+        <path d="M14.5 39h19l-1.3 19a1.4 1.4 0 0 1-1.4 1.3H17.2a1.4 1.4 0 0 1-1.4-1.3z" fill="url(#bt-beer)"/>
+        <path d="M14.2 35.5c1.3-2.8 3.9-2.8 5.3-1.1 1.5-2.2 4.6-2.2 6 0 1.5-2 4.4-2 5.8.2.9-.5 2-.1 2.5.9L33.5 39.5h-19z" fill="#fffbeb" stroke="#fde68a" stroke-width=".6"/>
+        <circle cx="20" cy="47" r=".9" fill="#fff" opacity=".7"/><circle cx="27" cy="51" r=".7" fill="#fff" opacity=".7"/><circle cx="23" cy="55" r=".8" fill="#fff" opacity=".6"/>
+        <path d="M16.3 40v16" stroke="#fff" stroke-width="1.2" stroke-linecap="round" opacity=".55"/>`,
+      pint: `
+        <path d="M10 18h28l-3.6 40a2 2 0 0 1-2 1.9H15.6a2 2 0 0 1-2-1.9z" fill="url(#bt-glass)" stroke="#94a3b8" stroke-width="1.2"/>
+        <path d="M10.7 26h26.6l-3 32a1.4 1.4 0 0 1-1.4 1.3H16.1a1.4 1.4 0 0 1-1.4-1.3z" fill="url(#bt-beer)"/>
+        <path d="M10.2 22c1.6-3.2 4.8-3.3 6.5-1.2 1.8-2.6 5.4-2.6 7.2-.1 1.8-2.5 5.4-2.4 7 .1 1.6-1.6 5-1.2 6.9 1.7L37.4 26.6H10.7z" fill="#fffbeb" stroke="#fde68a" stroke-width=".6"/>
+        <circle cx="18" cy="38" r="1" fill="#fff" opacity=".7"/><circle cx="29" cy="44" r=".8" fill="#fff" opacity=".7"/><circle cx="22" cy="51" r=".9" fill="#fff" opacity=".6"/><circle cx="31" cy="33" r=".7" fill="#fff" opacity=".6"/>
+        <path d="M13.5 28l2 28" stroke="#fff" stroke-width="1.4" stroke-linecap="round" opacity=".5"/>`,
+      mug: `
+        <path d="M35 24h3.5a5 5 0 0 1 5 5v12a5 5 0 0 1-5 5H35" fill="none" stroke="#94a3b8" stroke-width="3.2"/>
+        <path d="M8 18h28v38a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4z" fill="url(#bt-glass)" stroke="#94a3b8" stroke-width="1.2"/>
+        <path d="M10 23h24v33a2.4 2.4 0 0 1-2.4 2.4H12.4A2.4 2.4 0 0 1 10 56z" fill="url(#bt-beer)"/>
+        <path d="M6.5 20.5c-.4-3.6 2.6-6 5.8-4.8 1.3-3 5.5-3.6 7.6-1.4 2.2-2.5 6.4-2.3 8.3.3 3-1.4 6.6.4 6.6 3.9.9.6 1.4 1.7 1.2 3.1L36 24.2H8c-.9-.9-1.4-2-1.5-3.6z" fill="#fffbeb" stroke="#fde68a" stroke-width=".6"/>
+        <path d="M15 27v28M22 27v28M29 27v28" stroke="#fff" stroke-width="1.3" opacity=".35"/>
+        <circle cx="18.5" cy="40" r=".9" fill="#fff" opacity=".7"/><circle cx="25.5" cy="48" r=".8" fill="#fff" opacity=".7"/>`,
+      shortCan: `
+        <rect x="13" y="27" width="22" height="33" rx="3" fill="url(#bt-can)" stroke="#64748b" stroke-width=".8"/>
+        <path d="M14.5 27c0-1.6 2-2.6 9.5-2.6s9.5 1 9.5 2.6z" fill="#cbd5e1" stroke="#64748b" stroke-width=".8"/>
+        <rect x="13" y="35" width="22" height="16" fill="url(#bt-band)"/>
+        <circle cx="24" cy="43" r="4.2" fill="#fffbeb" opacity=".95"/><path d="M24 40.3v5.4M22 42c1 .3 1.6 1 2 2M26 42c-1 .3-1.6 1-2 2" stroke="#b45309" stroke-width=".9" stroke-linecap="round"/>
+        <rect x="16" y="28.5" width="1.6" height="29" rx=".8" fill="#fff" opacity=".7"/>
+        <rect x="13" y="57.5" width="22" height="2.5" rx="1.2" fill="#94a3b8"/>`,
+      tallCan: `
+        <rect x="14" y="9" width="20" height="51" rx="3" fill="url(#bt-can)" stroke="#64748b" stroke-width=".8"/>
+        <path d="M15.5 9c0-1.6 1.8-2.6 8.5-2.6s8.5 1 8.5 2.6z" fill="#cbd5e1" stroke="#64748b" stroke-width=".8"/>
+        <rect x="14" y="20" width="20" height="26" fill="url(#bt-band)"/>
+        <circle cx="24" cy="33" r="4.4" fill="#fffbeb" opacity=".95"/><path d="M24 30.2v5.6M22 32c1 .3 1.6 1 2 2M26 32c-1 .3-1.6 1-2 2" stroke="#b45309" stroke-width=".9" stroke-linecap="round"/>
+        <rect x="16.8" y="10.5" width="1.6" height="47" rx=".8" fill="#fff" opacity=".7"/>
+        <rect x="14" y="57.5" width="20" height="2.5" rx="1.2" fill="#94a3b8"/>`,
+      smallBottle: `
+        <rect x="20" y="12" width="8" height="3.2" rx="1" fill="url(#bt-cap)"/>
+        <path d="M20.8 15h6.4v7c0 2.6 5 4.4 5 8.6V58a2 2 0 0 1-2 2H17.8a2 2 0 0 1-2-2V30.6c0-4.2 5-6 5-8.6z" fill="url(#bt-bottle)"/>
+        <rect x="20.8" y="15" width="6.4" height="4" fill="url(#bt-cap)" opacity=".85"/>
+        <rect x="15.8" y="38" width="16.4" height="13" rx="1" fill="#fef3c7"/>
+        <rect x="15.8" y="42.5" width="16.4" height="3.5" fill="#d97706"/>
+        <path d="M18.2 31v26" stroke="#fff" stroke-width="1.3" stroke-linecap="round" opacity=".35"/>`,
+      bigBottle: `
+        <rect x="19.5" y="2" width="9" height="3.4" rx="1" fill="url(#bt-cap)"/>
+        <path d="M20.2 5.2h7.6V16c0 3.4 8.2 6 8.2 12.4V58a2 2 0 0 1-2 2H14a2 2 0 0 1-2-2V28.4c0-6.4 8.2-9 8.2-12.4z" fill="url(#bt-bottle)"/>
+        <rect x="20.2" y="8" width="7.6" height="5.5" rx=".6" fill="#fef3c7"/>
+        <rect x="12" y="35" width="24" height="16" rx="1" fill="#fef3c7"/>
+        <rect x="12" y="40.5" width="24" height="4.5" fill="#d97706"/>
+        <circle cx="24" cy="42.7" r="1.4" fill="#fef3c7"/>
+        <path d="M14.8 29v27" stroke="#fff" stroke-width="1.4" stroke-linecap="round" opacity=".35"/>`
+    };
+    const iconSvg = (key, cls = 'w-9 h-12') => `<svg viewBox="0 0 48 64" class="${cls}" aria-hidden="true">${ICONS[key] || ICONS.pint}</svg>`;
+
+    const DRINK_OPTIONS = [
+      { type: 'แก้วเล็ก', volume: 250, icon: 'smallGlass' },
+      { type: 'แก้วกลาง', volume: 350, icon: 'pint' },
+      { type: 'แก้วใหญ่', volume: 500, icon: 'mug' },
+      { type: 'กระป๋องสั้น', volume: 320, icon: 'shortCan' },
+      { type: 'กระป๋องยาว', volume: 490, icon: 'tallCan' },
+      { type: 'ขวดเล็ก', volume: 320, icon: 'smallBottle' },
+      { type: 'ขวดใหญ่', volume: 620, icon: 'bigBottle' }
+    ];
+    const optByType = t => DRINK_OPTIONS.find(o => o.type === t);
+    const PRICE_PRESETS = [55, 65, 80, 100, 120];
+    const QTYS = [1, 2, 3, 4, 6];
+    const THAI_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    const THAI_MONTHS_FULL = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+    const ABV = 0.05, ETHANOL_DENSITY = 0.789, STD_GRAMS = 10;
+    const MAX_PEOPLE = 30, MAX_LINE_COUNT = 99, MAX_LINES = 5;
+    const HEAT_CLASSES = [
+      'bg-slate-100 dark:bg-slate-800/70 text-slate-400',
+      'bg-amber-200 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200',
+      'bg-amber-400 dark:bg-amber-600 text-white',
+      'bg-amber-600 dark:bg-amber-500 text-white'
+    ];
+
+    /* ================== State ================== */
+    const state = {
+      logs: [], loaded: false,
+      brand: 'Singha', qty: 1, logDate: '',
+      filter: 'today', customDate: '', metric: 'volume',
+      chart: null, saving: false,
+      editingId: null, editDate: '',
+      today: '', hiddenAt: 0,
+      historyOpen: true, dayOpen: {}, brandsExpanded: false,
+      settings: { weeklyStdGoal: 0, monthlySpendGoal: 0 },
+      group: { people: 2, lines: [{ type: 'แก้วกลาง', count: 1 }] }
+    };
+    const heat = { y: 0, m: 0 };
+    const cal = { open: false, y: 0, m: 0, value: '', onPick: null };
+
+    /* ================== Utils ================== */
+    const $ = id => document.getElementById(id);
+    const pad = n => String(n).padStart(2, '0');
+    const toIso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const parseIso = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+    const addDays = (s, n) => { const d = parseIso(s); d.setDate(d.getDate() + n); return toIso(d); };
+    const todayIso = () => toIso(new Date());
+    const nowHM = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+    const daysBetween = (a, b) => Math.round((parseIso(b) - parseIso(a)) / 86400000) + 1;
+    const num = n => Number(n || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 });
+    const round1 = n => Math.round(n * 10) / 10;
+    const clampInt = (v, min, max) => { const n = Math.round(Number(v)); return isFinite(n) ? Math.min(max, Math.max(min, n)) : min; };
+    const stdDrinks = ml => (ml * ABV * ETHANOL_DENSITY) / STD_GRAMS;
+    const isIso = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
+    const buzz = (ms = 20) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} };
+
+    /** รูปแบบวันที่หลักของแอป: "28 พ.ย. 2569" (วัน เดือน ปี พ.ศ.) */
+    function fmtDate(s, { year = true } = {}) {
+      if (!isIso(s)) return s || '';
+      const d = parseIso(s);
+      return `${d.getDate()} ${THAI_MONTHS[d.getMonth()]}${year ? ' ' + (d.getFullYear() + 543) : ''}`;
+    }
+    /** ช่วงวันที่แบบอ่านง่าย: "22 - 28 พ.ย. 2569" / "28 ต.ค. - 3 พ.ย. 2569" */
+    function fmtRange(a, b) {
+      if (a === b) return fmtDate(a);
+      const da = parseIso(a), db = parseIso(b);
+      if (da.getFullYear() !== db.getFullYear()) return `${fmtDate(a)} - ${fmtDate(b)}`;
+      if (da.getMonth() !== db.getMonth()) return `${fmtDate(a, { year: false })} - ${fmtDate(b)}`;
+      return `${da.getDate()} - ${fmtDate(b)}`;
+    }
+    function relDay(s) {
+      if (s === state.today) return 'วันนี้';
+      if (s === addDays(state.today, -1)) return 'เมื่อวาน';
+      return '';
+    }
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function csvCell(v) {
+      let s = String(v == null ? '' : v);
+      if (/^[=+\-@]/.test(s)) s = "'" + s; // กันสูตรใน Excel/Sheets
+      return '"' + s.replace(/"/g, '""') + '"';
+    }
+    const store = {
+      get(k, d) { try { const v = localStorage.getItem('bt_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+      set(k, v) { try { localStorage.setItem('bt_' + k, JSON.stringify(v)); } catch (e) {} }
+    };
+    function sortLogs(list) {
+      return list.sort((a, b) => {
+        const ka = a.date + ' ' + a.time, kb = b.date + ' ' + b.time;
+        if (ka !== kb) return ka < kb ? 1 : -1;
+        return a.id < b.id ? 1 : -1;
+      });
+    }
+    const normalizeLogs = list => sortLogs((list || []).map(l => ({
+      ...l,
+      brand: normBrand(l.brand),
+      groupPeople: Number(l.groupPeople) || 0,
+      groupItems: Number(l.groupItems) || 0
+    })));
+
+    /* ================== API ================== */
+    // API_URL มาจาก config.js — ถ้ายังไม่ใส่ จะเข้าโหมดทดลอง (เก็บข้อมูลในเครื่อง)
+    const CFG = window.BEER_CONFIG || {};
+    const API_URL = String(CFG.API_URL || '').trim();
+    const LIVE = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(API_URL);
+
+    /** เรียก Apps Script: POST แบบ text/plain เพื่อไม่ให้เบราว์เซอร์ต้องทำ CORS preflight */
+    async function callApi(action, args) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 30000);
+      let res;
+      try {
+        res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action, token: store.get('token', ''), args }),
+          signal: ctrl.signal,
+          redirect: 'follow'
+        });
+      } catch (e) {
+        throw new Error(e && e.name === 'AbortError' ? 'เซิร์ฟเวอร์ตอบช้าเกินไป ลองใหม่อีกครั้ง' : 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ (ตรวจอินเทอร์เน็ต)');
+      } finally {
+        clearTimeout(timer);
+      }
+      let json;
+      try { json = await res.json(); }
+      catch (e) { throw new Error('เซิร์ฟเวอร์ตอบกลับผิดรูปแบบ — ตรวจว่า Deploy เป็น Web app แบบ Anyone แล้ว'); }
+      if (!json || !json.ok) {
+        const err = new Error((json && json.error) || 'เกิดข้อผิดพลาดที่เซิร์ฟเวอร์');
+        err.code = json && json.code;
+        if (err.code === 'AUTH') onAuthFail(err.message);
+        throw err;
+      }
+      return json.data;
+    }
+
+    // โหมดทดลอง: เก็บข้อมูลใน localStorage
+    const mock = {
+      bootstrap() { return { logs: this.getDrinkLogs(), settings: this.getSettings() }; },
+      _get() { return store.get('mock_logs', []); },
+      _set(v) { store.set('mock_logs', v); },
+      getDrinkLogs() { return this._get(); },
+      addDrinkLogs(list) {
+        const recs = list.map((p, i) => ({
+          ...p, brand: normBrand(p.brand),
+          groupPeople: p.groupPeople || 0, groupItems: p.groupItems || 0,
+          id: 'BEER-' + Date.now() + '-' + i + Math.random().toString(36).slice(2, 6)
+        }));
+        this._set([...recs, ...this._get()]);
+        return { success: true, records: recs };
+      },
+      updateDrinkLog(id, p) {
+        const l = this._get();
+        const i = l.findIndex(x => x.id === id);
+        if (i < 0) throw new Error('ไม่พบรายการ');
+        l[i] = { ...p, brand: normBrand(p.brand), id };
+        this._set(l);
+        return { success: true, record: l[i] };
+      },
+      deleteDrinkLog(id) { const l = this._get(); const r = l.find(x => x.id === id); this._set(l.filter(x => x.id !== id)); return { success: !!r, record: r }; },
+      deleteDrinkLogs(ids) { this._set(this._get().filter(x => !ids.includes(x.id))); return { success: true }; },
+      restoreDrinkLog(r) { this._set([r, ...this._get().filter(x => x.id !== r.id)]); return { success: true, record: r }; },
+      getSettings() { return store.get('mock_settings', { weeklyStdGoal: 0, monthlySpendGoal: 0 }); },
+      saveSettings(p) {
+        const s = {
+          weeklyStdGoal: Math.max(0, Number(p.weeklyStdGoal) || 0),
+          monthlySpendGoal: Math.max(0, Number(p.monthlySpendGoal) || 0)
+        };
+        store.set('mock_settings', s);
+        return { success: true, settings: s };
+      }
+    };
+    const api = name => (...args) => LIVE
+      ? callApi(name, args)
+      : new Promise((res, rej) => setTimeout(() => { try { res(mock[name](...args)); } catch (e) { rej(e); } }, 250));
+    const API = {
+      bootstrap: api('bootstrap'),
+      list: api('getDrinkLogs'),
+      addMany: api('addDrinkLogs'),
+      update: api('updateDrinkLog'),
+      remove: api('deleteDrinkLog'),
+      removeMany: api('deleteDrinkLogs'),
+      restore: api('restoreDrinkLog'),
+      getSettings: api('getSettings'),
+      saveSettings: api('saveSettings')
+    };
+    const errMsg = e => (e && e.message) || String(e || 'ไม่ทราบสาเหตุ');
+
+    /* ================== Init ================== */
+    window.addEventListener('DOMContentLoaded', () => {
+      state.today = todayIso();
+      state.logDate = state.today;
+      state.brand = store.get('brand', 'Singha');
+      if (state.brand !== OTHER) state.brand = normBrand(state.brand);
+      state.metric = store.get('metric', 'volume');
+      initHeat();
+
+      applyTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+      setTimeNow();
+      $('customBrandInput').value = store.get('customBrand', '');
+
+      renderPricePresets();
+      renderQty();
+      renderDateChips();
+      renderBrandButtons();
+      renderDrinkButtons();
+      fillEditOptions();
+      initGroup();
+      initTabs();
+      fillGoalForm();
+      bindEvents();
+      updateMetricButtons();
+      updateFilterButtons();
+      setHistoryOpen(store.get('historyOpen', true));
+      updateMoreSummary();
+
+      initAuth();
+      refreshAll();
+      if (!LIVE) $('demoBanner').classList.remove('hidden');
+      if (LIVE && !store.get('token', '')) openLogin();
+      else loadData();
+    });
+
+    /* ================== รหัสเข้าใช้ ================== */
+    function initAuth() {
+      $('logoutBtn').classList.toggle('hidden', !LIVE);
+      $('loginForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const token = $('loginToken').value.trim();
+        if (!token) return;
+        store.set('token', token);
+        closeLogin();
+        loadData();
+      });
+    }
+    function openLogin(message) {
+      $('loginError').textContent = message || '';
+      $('loginError').classList.toggle('hidden', !message);
+      $('loginToken').value = '';
+      $('loginModal').classList.remove('hidden');
+      $('loginModal').classList.add('flex');
+      setTimeout(() => $('loginToken').focus(), 50);
+    }
+    function closeLogin() {
+      $('loginModal').classList.add('hidden');
+      $('loginModal').classList.remove('flex');
+    }
+    function onAuthFail(message) {
+      store.set('token', '');
+      openLogin(message || 'รหัสเข้าใช้ไม่ถูกต้อง');
+    }
+    function logout() {
+      if (!confirm('ออกจากระบบในเครื่องนี้? (ต้องใส่รหัสใหม่ครั้งหน้า)')) return;
+      store.set('token', '');
+      state.logs = [];
+      state.loaded = false;
+      refreshAll();
+      openLogin();
+    }
+
+    function refreshAll() {
+      renderRepeatChips();
+      renderDrinkButtons();
+      renderGroupResult();
+      renderGoals();
+      renderHeatmap();
+      updateDashboard();
+    }
+
+    function bindEvents() {
+      document.querySelectorAll('.filter-tab').forEach(b => b.addEventListener('click', () => setFilter(b.dataset.filter)));
+
+      $('customBrandInput').addEventListener('input', e => { store.set('customBrand', e.target.value); renderDrinkButtons(); });
+      $('logPrice').addEventListener('input', renderDrinkButtons);
+      $('logTime').addEventListener('change', updateMoreSummary);
+      $('logNote').addEventListener('input', updateMoreSummary);
+
+      $('dateChips').addEventListener('click', e => {
+        const b = e.target.closest('[data-date]');
+        if (!b) return;
+        if (b.dataset.date === 'pick') {
+          openCalendar(state.logDate, d => setLogDate(d), 'เลือกวันที่ดื่ม');
+        } else setLogDate(b.dataset.date);
+      });
+      $('brandButtons').addEventListener('click', e => {
+        if (e.target.closest('[data-brand-toggle]')) { state.brandsExpanded = !state.brandsExpanded; renderBrandButtons(); return; }
+        const b = e.target.closest('[data-brand]');
+        if (b) selectBrand(b.dataset.brand);
+      });
+      $('qtyButtons').addEventListener('click', e => { const b = e.target.closest('[data-qty]'); if (b) { state.qty = Number(b.dataset.qty); renderQty(); } });
+      $('drinkButtons').addEventListener('click', e => {
+        const b = e.target.closest('[data-idx]');
+        if (b) logDrink(currentBrand(), DRINK_OPTIONS[Number(b.dataset.idx)]);
+      });
+      $('repeatChips').addEventListener('click', e => {
+        const b = e.target.closest('[data-repeat]');
+        if (!b) return;
+        const r = JSON.parse(b.dataset.repeat);
+        logDrink(r.brand, { type: r.type, volume: r.volume }, r.price);
+      });
+      $('pricePresets').addEventListener('click', e => {
+        const b = e.target.closest('[data-price]');
+        if (!b) return;
+        $('logPrice').value = $('logPrice').value === b.dataset.price ? '' : b.dataset.price;
+        renderPricePresets();
+        renderDrinkButtons();
+      });
+      $('historyToggle').addEventListener('click', () => setHistoryOpen(!state.historyOpen));
+      $('expandAllBtn').addEventListener('click', toggleAllDays);
+      // จำว่าผู้ใช้ย่อ/ขยายวันไหน (toggle ไม่ bubble จึงต้องใช้ capture)
+      $('historyList').addEventListener('toggle', e => {
+        const d = e.target;
+        if (d.dataset && d.dataset.day) { state.dayOpen[d.dataset.day] = d.open; updateExpandAllBtn(); }
+      }, true);
+      $('historyList').addEventListener('click', e => {
+        const b = e.target.closest('[data-action]');
+        if (!b) return;
+        if (b.dataset.action === 'delete') removeLog(b.dataset.id);
+        if (b.dataset.action === 'edit') openEdit(b.dataset.id);
+      });
+
+      $('editType').addEventListener('change', e => { const o = optByType(e.target.value); if (o) $('editVolume').value = o.volume; });
+      $('editForm').addEventListener('submit', e => { e.preventDefault(); saveEdit(); });
+      $('editModal').addEventListener('click', e => { if (e.target.id === 'editModal') closeEdit(); });
+
+      // ปฏิทิน
+      $('calPrev').addEventListener('click', () => shiftCalMonth(-1));
+      $('calNext').addEventListener('click', () => shiftCalMonth(1));
+      $('calGrid').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b && !b.disabled) pickCalDate(b.dataset.day); });
+      document.querySelectorAll('.cal-quick').forEach(b => b.addEventListener('click', () => pickCalDate(addDays(state.today, Number(b.dataset.quick)))));
+      $('calSheet').addEventListener('click', e => { if (e.target.id === 'calSheet') closeCalendar(); });
+
+      // ปฏิทินความถี่ + เป้าหมาย
+      $('heatPrev').addEventListener('click', () => shiftHeat(-1));
+      $('heatNext').addEventListener('click', () => shiftHeat(1));
+      $('heatGrid').addEventListener('click', e => {
+        const b = e.target.closest('[data-heat]');
+        if (!b || b.disabled) return;
+        setCustomDate(b.dataset.heat);
+        showTab('summary');
+      });
+      $('gsSave').addEventListener('click', saveGoals);
+
+
+      document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        if (cal.open) closeCalendar(); else if (state.editingId) closeEdit();
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) { state.hiddenAt = Date.now(); return; }
+        const newToday = todayIso();
+        if (newToday !== state.today) {
+          const wasToday = state.logDate === state.today;
+          state.today = newToday;
+          if (wasToday) state.logDate = newToday;
+          setTimeNow();
+          renderDateChips();
+          refreshAll();
+        }
+        if (state.hiddenAt && Date.now() - state.hiddenAt > 5 * 60 * 1000) loadData();
+      });
+    }
+
+    /* ================== แท็บ ================== */
+    const TABS = ['log', 'group', 'summary', 'goals', 'history'];
+    function showTab(name, save = true) {
+      if (!TABS.includes(name)) name = 'log';
+      document.querySelectorAll('[data-tab-panel]').forEach(el => {
+        el.classList.toggle('hidden', el.dataset.tabPanel !== name);
+      });
+      document.querySelectorAll('[data-tab]').forEach(b => {
+        const on = b.dataset.tab === name;
+        b.setAttribute('aria-selected', on);
+        b.classList.toggle('text-amber-600', on);
+        b.classList.toggle('dark:text-amber-400', on);
+        b.classList.toggle('text-slate-500', !on);
+        b.classList.toggle('dark:text-slate-400', !on);
+      });
+      if (save) store.set('tab', name);
+      if (name === 'summary' && state.chart) state.chart.resize();
+      window.scrollTo({ top: 0 });
+    }
+    function initTabs() {
+      $('tabBar').addEventListener('click', e => {
+        const b = e.target.closest('[data-tab]');
+        if (b) showTab(b.dataset.tab);
+      });
+      showTab(store.get('tab', 'log'), false);
+    }
+
+    /* ================== Date chips (ฟอร์มบันทึก) ================== */
+    function setLogDate(iso) {
+      state.logDate = iso;
+      renderDateChips();
+      renderGroupResult();
+    }
+    function renderDateChips() {
+      const t = state.today, y = addDays(t, -1), sel = state.logDate;
+      const other = sel !== t && sel !== y;
+      const chip = (val, label, sub, active) => `
+        <button type="button" data-date="${val}" aria-pressed="${active}" class="btn-tap flex flex-col items-start px-3 py-1.5 rounded-xl border text-left ${
+          active ? 'bg-amber-500 border-amber-500 text-white shadow-sm'
+                 : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-amber-400'}">
+          <span class="text-sm font-semibold leading-tight">${label}</span>
+          <span class="text-xs leading-tight ${active ? 'text-amber-50' : 'text-slate-400'}">${sub}</span>
+        </button>`;
+      $('dateChips').innerHTML =
+        chip(t, 'วันนี้', fmtDate(t), sel === t) +
+        chip(y, 'เมื่อวาน', fmtDate(y), sel === y) +
+        chip('pick', other ? '📅 ' + fmtDate(sel) : '📅 วันอื่น', other ? 'แตะเพื่อเปลี่ยน' : 'เลือกจากปฏิทิน', other);
+    }
+    function setTimeNow() { $('logTime').value = nowHM(); updateMoreSummary(); }
+    function updateMoreSummary() {
+      const note = $('logNote').value.trim();
+      $('moreSummary').textContent = `🕘 ${$('logTime').value || nowHM()} น.${note ? ' · 📝' : ''}`;
+    }
+
+    /* ================== Thai calendar ================== */
+    function openCalendar(value, onPick, hint) {
+      const d = parseIso(isIso(value) ? value : state.today);
+      Object.assign(cal, { open: true, y: d.getFullYear(), m: d.getMonth(), value, onPick });
+      $('calHint').textContent = hint || '';
+      renderCalendar();
+      $('calSheet').classList.remove('hidden');
+      $('calSheet').classList.add('flex');
+    }
+    function closeCalendar() {
+      cal.open = false;
+      $('calSheet').classList.add('hidden');
+      $('calSheet').classList.remove('flex');
+    }
+    function shiftCalMonth(n) {
+      const d = new Date(cal.y, cal.m + n, 1);
+      cal.y = d.getFullYear(); cal.m = d.getMonth();
+      renderCalendar();
+    }
+    function pickCalDate(iso) {
+      const cb = cal.onPick;
+      closeCalendar();
+      if (cb) cb(iso);
+    }
+    function renderCalendar() {
+      $('calTitle').textContent = `${THAI_MONTHS_FULL[cal.m]} ${cal.y + 543}`;
+      const todayD = parseIso(state.today);
+      $('calNext').disabled = cal.y > todayD.getFullYear() || (cal.y === todayD.getFullYear() && cal.m >= todayD.getMonth());
+      const hasLog = new Set(state.logs.map(l => l.date));
+      const firstDow = new Date(cal.y, cal.m, 1).getDay();
+      const days = new Date(cal.y, cal.m + 1, 0).getDate();
+      let html = '<span></span>'.repeat(firstDow);
+      for (let d = 1; d <= days; d++) {
+        const iso = `${cal.y}-${pad(cal.m + 1)}-${pad(d)}`;
+        const future = iso > state.today, sel = iso === cal.value, isToday = iso === state.today;
+        html += `<button type="button" data-day="${iso}" ${future ? 'disabled' : ''} class="relative h-10 rounded-xl text-base tabular-nums ${
+          sel ? 'bg-amber-500 text-white font-bold shadow-sm'
+              : isToday ? 'ring-1 ring-amber-500 text-amber-600 dark:text-amber-400 font-semibold'
+              : 'hover:bg-slate-100 dark:hover:bg-slate-800'} ${future ? '!opacity-30' : ''}">
+          ${d}${hasLog.has(iso) ? `<span class="absolute bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full ${sel ? 'bg-white' : 'bg-amber-500'}"></span>` : ''}
+        </button>`;
+      }
+      $('calGrid').innerHTML = html;
+    }
+
+    /* ================== Brand / price / qty ================== */
+    const getRecentCustomBrands = () => store.get('recentBrands', []).map(normBrand).filter(b => b && !BRANDS.includes(b));
+    const currentBrand = () => state.brand === OTHER ? normBrand($('customBrandInput').value.trim() || 'Other') : state.brand;
+
+    /** เรียงยี่ห้อตามที่ดื่มบ่อย (จากประวัติ) แล้วตามลำดับปกติ */
+    function brandOrder() {
+      const counts = {};
+      state.logs.forEach(l => { counts[l.brand] = (counts[l.brand] || 0) + 1; });
+      return [...getRecentCustomBrands(), ...BRANDS]
+        .filter((b, i, a) => a.indexOf(b) === i)
+        .map((b, i) => ({ b, i, c: counts[b] || 0 }))
+        .sort((x, y) => y.c - x.c || x.i - y.i)
+        .map(x => x.b);
+    }
+
+    function renderBrandButtons() {
+      const list = brandOrder();
+      if (state.brand !== OTHER && !list.includes(state.brand)) state.brand = BRANDS[0];
+      let shown = state.brandsExpanded ? list : list.slice(0, BRANDS_SHOWN);
+      if (state.brand !== OTHER && !shown.includes(state.brand)) shown = [...shown, state.brand];
+      const more = list.length - shown.length;
+      const btn = (val, label, active) => `<button type="button" data-brand="${esc(val)}" aria-pressed="${active}" class="btn-tap px-2.5 py-1.5 rounded-xl text-sm font-medium border ${
+        active ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+               : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-amber-400'}">${label}</button>`;
+      const toggle = more > 0
+        ? `<button type="button" data-brand-toggle class="btn-tap px-2.5 py-1.5 rounded-xl text-sm font-medium text-amber-700 dark:text-amber-300 border border-dashed border-amber-400">▾ อีก ${more} ยี่ห้อ</button>`
+        : (state.brandsExpanded ? `<button type="button" data-brand-toggle class="btn-tap px-2.5 py-1.5 rounded-xl text-sm font-medium text-slate-500 border border-dashed border-slate-300 dark:border-slate-600">▴ ย่อ</button>` : '');
+      $('brandButtons').innerHTML = shown.map(b => btn(b, esc(b), state.brand === b)).join('') + btn(OTHER, '+ อื่นๆ', state.brand === OTHER) + toggle;
+      $('customBrandInput').classList.toggle('hidden', state.brand !== OTHER);
+      $('brandList').innerHTML = list.map(b => `<option value="${esc(b)}">`).join('');
+    }
+    function selectBrand(brand) {
+      state.brand = brand;
+      store.set('brand', brand);
+      renderBrandButtons();
+      renderDrinkButtons();
+      renderGroupResult();
+      if (brand === OTHER) $('customBrandInput').focus();
+    }
+    function rememberCustomBrand(brand) {
+      if (!brand || BRANDS.includes(brand) || brand === 'Other' || brand === 'Unknown') return;
+      store.set('recentBrands', [brand, ...getRecentCustomBrands().filter(b => b !== brand)].slice(0, 5));
+    }
+
+    /** ราคาล่าสุดของ ยี่ห้อ+ภาชนะ (ดึงจากประวัติ ไม่รวมรายการดื่มกลุ่มเพราะราคาเป็นส่วนแบ่ง) */
+    function lastPrice(brand, type) {
+      const hit = state.logs.find(l => l.brand === brand && l.type === type && l.price > 0 && !l.groupPeople);
+      return hit ? hit.price : 0;
+    }
+    function renderPricePresets() {
+      const cur = $('logPrice').value;
+      $('pricePresets').innerHTML = PRICE_PRESETS.map(p =>
+        `<button type="button" data-price="${p}" class="btn-tap px-2 py-0.5 rounded-md text-[13px] ${String(p) === cur
+          ? 'bg-emerald-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40'}">${p}฿</button>`
+      ).join('') + `<span class="text-xs text-slate-400 self-center ml-1">เว้นว่าง = ใช้ราคาครั้งก่อน</span>`;
+    }
+    function renderQty() {
+      $('qtyButtons').innerHTML = QTYS.map(q => `<button type="button" data-qty="${q}" aria-pressed="${state.qty === q}" class="btn-tap py-1.5 rounded-lg text-sm font-semibold border ${
+        state.qty === q ? 'bg-amber-500 border-amber-500 text-white' : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'}">×${q}</button>`).join('');
+    }
+
+    function renderDrinkButtons() {
+      $('drinkButtons').innerHTML = DRINK_OPTIONS.map((o, i) => {
+        return `
+        <button type="button" data-idx="${i}" class="drink-btn btn-tap flex flex-col items-center justify-end pt-2 pb-1.5 px-1 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-gradient-to-b from-white to-slate-50 dark:from-slate-800/80 dark:to-slate-800/40 hover:border-amber-500 hover:from-amber-50/60 dark:hover:from-amber-950/30 text-center" aria-label="${o.type} ${o.volume} มล.">
+          ${iconSvg(o.icon, 'w-12 h-16 drop-shadow')}
+          <span class="font-semibold text-[13px] leading-tight mt-1">${o.type}</span>
+          <span class="text-xs text-slate-500 dark:text-slate-400 leading-tight">${o.volume} ml</span>
+        </button>`;
+      }).join('');
+      if (state.saving) document.querySelectorAll('.drink-btn').forEach(b => { b.disabled = true; });
+    }
+
+    /** ชุดที่ดื่มบ่อยล่าสุด (ยี่ห้อ+ภาชนะ+ราคา) สูงสุด 4 ชุด — ไม่รวมรายการดื่มกลุ่ม */
+    function renderRepeatChips() {
+      const seen = new Set(), combos = [];
+      for (const l of state.logs) {
+        if (l.groupPeople) continue;
+        const key = `${l.brand}|${l.type}|${l.price}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        combos.push(l);
+        if (combos.length >= 4) break;
+      }
+      $('repeatWrap').classList.toggle('hidden', !combos.length);
+      $('repeatChips').innerHTML = combos.map(l => {
+        const o = optByType(l.type);
+        const data = esc(JSON.stringify({ brand: l.brand, type: l.type, volume: l.volume, price: l.price }));
+        return `<button type="button" data-repeat="${data}" class="drink-btn btn-tap shrink-0 flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/30 hover:border-amber-500 text-left">
+          ${iconSvg(o ? o.icon : 'pint', 'w-6 h-8')}
+          <span class="leading-tight">
+            <span class="block text-[13px] font-semibold">${esc(l.brand)}</span>
+            <span class="block text-xs text-slate-500 dark:text-slate-400">${esc(l.type)}${l.price > 0 ? ' · ' + num(l.price) + '฿' : ''}</span>
+          </span>
+        </button>`;
+      }).join('');
+    }
+
+    function setSaving(on) {
+      state.saving = on;
+      $('savingBadge').classList.toggle('hidden', !on);
+      document.querySelectorAll('.drink-btn').forEach(b => { b.disabled = on; });
+      $('gSaveBtn').disabled = on;
+    }
+
+    /** บันทึก (ใช้ทั้งปุ่มภาชนะและปุ่มดื่มซ้ำ) */
+    async function logDrink(brand, opt, fixedPrice) {
+      if (state.saving) return;
+      const date = state.logDate;
+      if (date > state.today) return showToast('ไม่สามารถบันทึกวันที่ในอนาคตได้', { error: true });
+
+      const typed = $('logPrice').value;
+      const price = fixedPrice != null ? fixedPrice : (typed !== '' ? Number(typed) : lastPrice(brand, opt.type));
+      if (!(price >= 0)) return showToast('ราคาไม่ถูกต้อง', { error: true });
+
+      const time = $('logTime').value || nowHM();
+      const note = $('logNote').value.trim();
+      const qty = state.qty;
+      const payload = { date, time, brand, type: opt.type, volume: opt.volume, price, note };
+
+      setSaving(true);
+      try {
+        const res = await API.addMany(Array.from({ length: qty }, () => ({ ...payload })));
+        if (!res || !res.success) throw new Error('บันทึกไม่สำเร็จ');
+        const recs = res.records.map(r => ({ ...r, brand: normBrand(r.brand) }));
+        state.logs = sortLogs([...recs, ...state.logs]);
+
+        if (state.brand === OTHER) rememberCustomBrand(brand);
+        // รีเซ็ตช่องที่ใช้ครั้งเดียว
+        $('logNote').value = '';
+        $('logPrice').value = '';
+        state.qty = 1;
+        renderQty();
+        renderPricePresets();
+        if (date === state.today) setTimeNow(); else updateMoreSummary();
+        $('moreDetails').open = false;
+        if (state.brand === OTHER) { renderBrandButtons(); }
+
+        const r = getRange();
+        if (date < r.start || date > r.end) setCustomDate(date, false);
+        buzz(25);
+        refreshAll();
+
+        const when = date === state.today ? '' : ` · ${fmtDate(date)}`;
+        showToast(`✅ ${brand} ${opt.type}${qty > 1 ? ' ×' + qty : ''}${price > 0 ? ' · ' + num(price * qty) + '฿' : ''}${when}`, {
+          action: 'เลิกทำ', onAction: () => undoAdd(recs)
+        });
+      } catch (e) {
+        showToast('บันทึกไม่สำเร็จ: ' + errMsg(e), { error: true });
+      } finally {
+        setSaving(false);
+      }
+    }
+
+    async function undoAdd(recs) {
+      const ids = recs.map(r => r.id);
+      const before = state.logs;
+      state.logs = state.logs.filter(l => !ids.includes(l.id));
+      refreshAll();
+      try {
+        await API.removeMany(ids);
+        showToast('ยกเลิกรายการล่าสุดแล้ว');
+      } catch (e) {
+        state.logs = before;
+        refreshAll();
+        showToast('เลิกทำไม่สำเร็จ: ' + errMsg(e), { error: true });
+      }
+    }
+
+    /* ================== ดื่มกับกลุ่ม (หารเฉลี่ย) ================== */
+    function initGroup() {
+      $('gPeople').value = state.group.people;
+      $('gPeopleMinus').addEventListener('click', () => setGroupPeople(state.group.people - 1));
+      $('gPeoplePlus').addEventListener('click', () => setGroupPeople(state.group.people + 1));
+      $('gPeople').addEventListener('input', () => {
+        state.group.people = clampInt($('gPeople').value, 1, MAX_PEOPLE);
+        renderGroupResult();
+      });
+      $('gPeople').addEventListener('change', () => { $('gPeople').value = state.group.people; });
+
+      $('gAddLine').addEventListener('click', () => {
+        if (state.group.lines.length >= MAX_LINES) return showToast(`เพิ่มได้สูงสุด ${MAX_LINES} ชนิด`, { error: true });
+        state.group.lines.push({ type: 'กระป๋องยาว', count: 1 });
+        renderGroupLines();
+        renderGroupResult();
+      });
+
+      // เหตุการณ์ทั้งหมดของบรรทัดภาชนะ (delegation เพราะ render ใหม่ได้)
+      $('gLines').addEventListener('click', e => {
+        const btn = e.target.closest('button[data-role]');
+        const row = e.target.closest('[data-line]');
+        if (!btn || !row) return;
+        const i = Number(row.dataset.line);
+        const ln = state.group.lines[i];
+        if (!ln) return;
+        switch (btn.dataset.role) {
+          case 'minus': ln.count = Math.max(1, ln.count - 1); break;
+          case 'plus': ln.count = Math.min(MAX_LINE_COUNT, ln.count + 1); break;
+          case 'remove':
+            if (state.group.lines.length <= 1) return;
+            state.group.lines.splice(i, 1);
+            renderGroupLines();
+            renderGroupResult();
+            return;
+          default: return;
+        }
+        renderGroupLines();
+        renderGroupResult();
+      });
+      $('gLines').addEventListener('input', e => {
+        if (e.target.dataset.role !== 'count') return;
+        const row = e.target.closest('[data-line]');
+        const ln = row && state.group.lines[Number(row.dataset.line)];
+        if (!ln) return;
+        ln.count = clampInt(e.target.value, 1, MAX_LINE_COUNT);
+        renderGroupResult();
+      });
+      $('gLines').addEventListener('change', e => {
+        const row = e.target.closest('[data-line]');
+        const ln = row && state.group.lines[Number(row.dataset.line)];
+        if (!ln) return;
+        if (e.target.dataset.role === 'type') ln.type = e.target.value;
+        if (e.target.dataset.role === 'count') ln.count = clampInt(e.target.value, 1, MAX_LINE_COUNT);
+        renderGroupLines();
+        renderGroupResult();
+      });
+
+      $('gTotal').addEventListener('input', renderGroupResult);
+      $('customBrandInput').addEventListener('input', renderGroupResult);
+      $('brandButtons').addEventListener('click', () => setTimeout(renderGroupResult, 0));
+      $('gSaveBtn').addEventListener('click', saveGroupShare);
+
+      renderGroupLines();
+      renderGroupResult();
+    }
+
+    function setGroupPeople(n) {
+      state.group.people = clampInt(n, 1, MAX_PEOPLE);
+      $('gPeople').value = state.group.people;
+      renderGroupResult();
+    }
+
+    function renderGroupLines() {
+      const L = state.group.lines;
+      $('gLines').innerHTML = L.map((ln, i) => `
+        <div data-line="${i}" class="flex items-center gap-1.5">
+          <select data-role="type" aria-label="ภาชนะ" class="field flex-1 min-w-0">
+            ${DRINK_OPTIONS.map(o => `<option value="${esc(o.type)}"${o.type === ln.type ? ' selected' : ''}>${esc(o.type)} · ${o.volume} ml</option>`).join('')}
+          </select>
+          <button type="button" data-role="minus" aria-label="ลดจำนวน" class="btn-tap w-9 h-9 shrink-0 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold">−</button>
+          <input type="number" inputmode="numeric" min="1" max="${MAX_LINE_COUNT}" data-role="count" value="${ln.count}" aria-label="จำนวนชิ้น" class="field !w-14 shrink-0 text-center font-bold">
+          <button type="button" data-role="plus" aria-label="เพิ่มจำนวน" class="btn-tap w-9 h-9 shrink-0 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold">+</button>
+          <button type="button" data-role="remove" aria-label="ลบบรรทัดนี้" class="btn-tap w-9 h-9 shrink-0 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40" ${L.length < 2 ? 'disabled' : ''}>✕</button>
+        </div>`).join('');
+    }
+
+    /** คำนวณส่วนแบ่งของแต่ละบรรทัด: ปริมาณ/ค่าใช้จ่าย หารด้วยจำนวนคน */
+    function groupCalc() {
+      const people = state.group.people;
+      const brand = currentBrand();
+      const typed = $('gTotal').value.trim();
+      const estimated = typed === '';
+      const totalTyped = Math.max(0, Number(typed) || 0);
+
+      const lines = state.group.lines.map(ln => {
+        const opt = optByType(ln.type) || DRINK_OPTIONS[1];
+        return { opt, count: ln.count, volume: ln.count * opt.volume, estPrice: lastPrice(brand, opt.type) * ln.count };
+      });
+      const items = lines.reduce((a, l) => a + l.count, 0);
+      const totalVol = lines.reduce((a, l) => a + l.volume, 0);
+
+      lines.forEach(l => {
+        l.total = estimated ? l.estPrice : (totalVol ? totalTyped * l.volume / totalVol : 0);
+        l.sharePrice = Math.round((l.total / people) * 100) / 100;
+        l.shareVol = Math.round(l.volume / people);
+        l.shareCount = l.count / people;
+      });
+      const total = estimated ? lines.reduce((a, l) => a + l.total, 0) : totalTyped;
+
+      return {
+        people, brand, items, totalVol, total, estimated, lines,
+        shareCount: items / people,
+        shareVol: Math.round(totalVol / people),
+        sharePrice: Math.round((total / people) * 100) / 100
+      };
+    }
+
+    function renderGroupResult() {
+      if (!$('gResult')) return;
+      const g = groupCalc();
+      const hasMoney = g.total > 0;
+      $('gPreview').textContent = g.items ? `ของฉัน ≈ ${g.shareCount.toFixed(1)} ชิ้น` : '';
+      $('gResult').innerHTML = `
+        <p class="text-[13px] text-slate-500 dark:text-slate-400">รวมทั้งโต๊ะ ${g.items} ชิ้น · ${num(g.totalVol)} ml${hasMoney ? ' · ' + num(g.total) + ' ฿' : ''} ÷ ${g.people} คน</p>
+        <p class="mt-0.5 text-xl font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+          ${g.shareCount.toFixed(1)} ชิ้น <span class="text-sm font-medium text-slate-500 dark:text-slate-400">· ${num(g.shareVol)} ml${hasMoney ? ' · ≈ ' + num(g.sharePrice) + ' ฿' : ''}</span>
+        </p>
+        <ul class="mt-2 space-y-0.5 text-[13px] text-slate-600 dark:text-slate-300">
+          ${g.lines.map(l => `<li class="flex justify-between gap-2"><span class="truncate">${esc(l.opt.type)} × ${l.count}</span><span class="tabular-nums shrink-0">${l.shareCount.toFixed(1)} ชิ้น · ${num(l.shareVol)} ml${hasMoney ? ' · ' + num(l.sharePrice) + '฿' : ''}</span></li>`).join('')}
+        </ul>
+        ${g.items && g.shareCount < 1 ? '<p class="text-xs text-slate-400 mt-1">ยอดรวมน้อยกว่าจำนวนคน ส่วนของคุณต่ำกว่า 1 ชิ้น</p>' : ''}
+        ${g.estimated && hasMoney ? '<p class="text-xs text-slate-400 mt-1">ค่าใช้จ่ายประมาณจากราคาครั้งก่อน (ใส่ยอดจริงในช่องด้านบนได้)</p>' : ''}`;
+      $('gSaveBtn').disabled = !g.items || state.saving;
+    }
+
+    async function saveGroupShare() {
+      if (state.saving) return;
+      const date = state.logDate;
+      if (date > state.today) return showToast('ไม่สามารถบันทึกวันที่ในอนาคตได้', { error: true });
+      const g = groupCalc();
+      if (!g.items) return showToast('เลือกจำนวนชิ้นอย่างน้อย 1', { error: true });
+
+      const time = $('logTime').value || nowHM();
+      const userNote = $('logNote').value.trim();
+      const note = `👥 หาร ${g.people} คน` + (userNote ? ` · ${userNote}` : '');
+      const payloads = g.lines.map(l => ({
+        date, time, brand: g.brand, type: l.opt.type,
+        volume: l.shareVol, price: l.sharePrice, note,
+        groupPeople: g.people, groupItems: l.count
+      }));
+
+      setSaving(true);
+      try {
+        const res = await API.addMany(payloads);
+        if (!res || !res.success) throw new Error('บันทึกไม่สำเร็จ');
+        const recs = res.records.map(r => ({ ...r, brand: normBrand(r.brand) }));
+        state.logs = sortLogs([...recs, ...state.logs]);
+
+        $('gTotal').value = '';
+        $('logNote').value = '';
+        const r = getRange();
+        if (date < r.start || date > r.end) setCustomDate(date, false);
+        buzz(30);
+        refreshAll();
+        showToast(`✅ หาร ${g.people} คน · ของฉัน ${g.shareCount.toFixed(1)} ชิ้น${g.sharePrice > 0 ? ' · ' + num(g.sharePrice) + '฿' : ''}`, {
+          action: 'เลิกทำ', onAction: () => undoAdd(recs)
+        });
+      } catch (e) {
+        showToast('บันทึกไม่สำเร็จ: ' + errMsg(e), { error: true });
+      } finally {
+        setSaving(false);
+      }
+    }
+
+    /* ================== Data ================== */
+    async function loadData(manual) {
+      const btn = $('refreshBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังโหลด...';
+      try {
+        const data = await API.bootstrap();
+        state.logs = normalizeLogs(data && Array.isArray(data.logs) ? data.logs : []);
+        state.settings = { ...state.settings, ...((data && data.settings) || {}) };
+        state.loaded = true;
+        fillGoalForm();
+        renderBrandButtons();
+        refreshAll();
+        if (manual) showToast('อัปเดตข้อมูลล่าสุดแล้ว');
+      } catch (e) {
+        if (e && e.code === 'AUTH') return; // หน้าต่างใส่รหัสเปิดอยู่แล้ว
+        state.loaded = true;
+        refreshAll();
+        showToast('โหลดข้อมูลไม่สำเร็จ: ' + errMsg(e), { error: true, action: 'ลองใหม่', onAction: () => loadData(true) });
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'รีเฟรช';
+      }
+    }
+
+    async function removeLog(id) {
+      const record = state.logs.find(l => l.id === id);
+      if (!record) return;
+      const before = state.logs;
+      state.logs = state.logs.filter(l => l.id !== id);
+      buzz(15);
+      refreshAll();
+      try {
+        const res = await API.remove(id);
+        if (!res || !res.success) throw new Error((res && res.message) || 'ไม่พบรายการ');
+        showToast(`ลบ ${record.brand} ${record.type} แล้ว`, { action: 'เลิกทำ', onAction: () => restoreLog(record) });
+      } catch (e) {
+        state.logs = before;
+        refreshAll();
+        showToast('ลบไม่สำเร็จ: ' + errMsg(e), { error: true });
+      }
+    }
+
+    async function restoreLog(record) {
+      state.logs = sortLogs([record, ...state.logs.filter(l => l.id !== record.id)]);
+      refreshAll();
+      try {
+        await API.restore(record);
+        showToast('กู้คืนรายการแล้ว');
+      } catch (e) {
+        state.logs = state.logs.filter(l => l.id !== record.id);
+        refreshAll();
+        showToast('กู้คืนไม่สำเร็จ: ' + errMsg(e), { error: true });
+      }
+    }
+
+    /* ================== Edit ================== */
+    function fillEditOptions() {
+      $('editType').innerHTML = DRINK_OPTIONS.map(o => `<option value="${esc(o.type)}">${esc(o.type)} (${o.volume} ml)</option>`).join('')
+        + `<option value="อื่นๆ">อื่นๆ (กำหนดเอง)</option>`;
+    }
+    function setEditDate(iso) {
+      state.editDate = iso;
+      $('editDateBtn').textContent = '📅 ' + fmtDate(iso) + (relDay(iso) ? ` (${relDay(iso)})` : '');
+    }
+    function pickEditDate() { openCalendar(state.editDate, setEditDate, 'เปลี่ยนวันที่ของรายการ'); }
+
+    function openEdit(id) {
+      const r = state.logs.find(l => l.id === id);
+      if (!r) return;
+      state.editingId = id;
+      setEditDate(isIso(r.date) ? r.date : state.today);
+      $('editTime').value = r.time;
+      $('editBrand').value = r.brand;
+      const typeSel = $('editType');
+      if (![...typeSel.options].some(o => o.value === r.type)) {
+        typeSel.insertAdjacentHTML('beforeend', `<option value="${esc(r.type)}">${esc(r.type)}</option>`);
+      }
+      typeSel.value = r.type;
+      $('editVolume').value = r.volume;
+      $('editPrice').value = r.price || '';
+      $('editNote').value = r.note || '';
+      const tag = $('editGroupTag');
+      tag.textContent = r.groupPeople ? `👥 ส่วนแบ่งจากดื่มกลุ่ม หาร ${r.groupPeople} คน (โต๊ะ ${r.groupItems} ชิ้น)` : '';
+      tag.classList.toggle('hidden', !r.groupPeople);
+      $('editModal').classList.remove('hidden');
+      $('editModal').classList.add('flex');
+    }
+    function closeEdit() {
+      state.editingId = null;
+      $('editModal').classList.add('hidden');
+      $('editModal').classList.remove('flex');
+      fillEditOptions();
+    }
+    async function saveEdit() {
+      const id = state.editingId;
+      if (!id) return;
+      const current = state.logs.find(l => l.id === id) || {};
+      const payload = {
+        date: state.editDate,
+        time: $('editTime').value,
+        brand: $('editBrand').value.trim(),
+        type: $('editType').value,
+        volume: Number($('editVolume').value),
+        price: Number($('editPrice').value) || 0,
+        note: $('editNote').value.trim(),
+        groupPeople: current.groupPeople || 0,
+        groupItems: current.groupItems || 0
+      };
+      if (!(payload.volume > 0)) return showToast('กรุณาระบุปริมาณให้ถูกต้อง', { error: true });
+      if (payload.price < 0) return showToast('ค่าใช้จ่ายต้องไม่ติดลบ', { error: true });
+
+      const btn = $('editSaveBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังบันทึก...';
+      try {
+        const res = await API.update(id, payload);
+        if (!res || !res.success) throw new Error('บันทึกไม่สำเร็จ');
+        const rec = { ...res.record, brand: normBrand(res.record.brand), groupPeople: payload.groupPeople, groupItems: payload.groupItems };
+        state.logs = sortLogs(state.logs.map(l => l.id === id ? rec : l));
+        closeEdit();
+        refreshAll();
+        showToast('แก้ไขรายการเรียบร้อย');
+      } catch (e) {
+        showToast('แก้ไขไม่สำเร็จ: ' + errMsg(e), { error: true });
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'บันทึกการแก้ไข';
+      }
+    }
+
+    /* ================== Filters ================== */
+    function setFilter(type) {
+      state.filter = type;
+      state.customDate = '';
+      updateFilterButtons();
+      updateDashboard();
+    }
+    function pickFilterDate() {
+      openCalendar(state.customDate || state.today, d => setCustomDate(d), 'ดูสรุปของวันที่เลือก');
+    }
+    function setCustomDate(val, render = true) {
+      if (!isIso(val)) return;
+      state.filter = 'custom';
+      state.customDate = val;
+      updateFilterButtons();
+      if (render) updateDashboard();
+    }
+    function updateFilterButtons() {
+      document.querySelectorAll('.filter-tab').forEach(btn => {
+        const active = btn.dataset.filter === state.filter;
+        btn.setAttribute('aria-selected', active);
+        btn.classList.toggle('bg-amber-500', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('text-slate-600', !active);
+        btn.classList.toggle('dark:text-slate-300', !active);
+      });
+      const custom = state.filter === 'custom';
+      const b = $('customDateBtn');
+      b.textContent = custom ? '📅 ' + fmtDate(state.customDate) : '📅 เลือกวัน';
+      b.classList.toggle('ring-1', custom);
+      b.classList.toggle('ring-amber-500', custom);
+    }
+
+    function getRange() {
+      const t = state.today;
+      switch (state.filter) {
+        case 'yesterday': {
+          const y = addDays(t, -1);
+          return { start: y, end: y, label: `เมื่อวาน · ${fmtDate(y)}`, prevLabel: 'วันก่อนหน้า',
+                   prev: [addDays(y, -1), addDays(y, -1)], chart: [addDays(t, -6), t] };
+        }
+        case '7days': {
+          const s = addDays(t, -6);
+          return { start: s, end: t, label: `7 วันล่าสุด · ${fmtRange(s, t)}`, prevLabel: '7 วันก่อนหน้า',
+                   prev: [addDays(s, -7), addDays(s, -1)], chart: [s, t] };
+        }
+        case 'month': {
+          const s = t.slice(0, 8) + '01';
+          const d = parseIso(t);
+          const prevStart = toIso(new Date(d.getFullYear(), d.getMonth() - 1, 1));
+          const prevDays = new Date(d.getFullYear(), d.getMonth(), 0).getDate();
+          const prevEnd = toIso(new Date(d.getFullYear(), d.getMonth() - 1, Math.min(d.getDate(), prevDays)));
+          return { start: s, end: t, label: `เดือนนี้ · ${THAI_MONTHS_FULL[d.getMonth()]} ${d.getFullYear() + 543}`,
+                   prevLabel: 'ช่วงเดียวกันเดือนก่อน', prev: [prevStart, prevEnd], chart: [s, t], monthly: true };
+        }
+        case 'custom': {
+          const c = state.customDate;
+          return { start: c, end: c, label: fmtDate(c) + (relDay(c) ? ` (${relDay(c)})` : ''), prevLabel: 'วันก่อนหน้า',
+                   prev: [addDays(c, -1), addDays(c, -1)], chart: [addDays(c, -6), c] };
+        }
+        default:
+          return { start: t, end: t, label: `วันนี้ · ${fmtDate(t)}`, prevLabel: 'เมื่อวาน',
+                   prev: [addDays(t, -1), addDays(t, -1)], chart: [addDays(t, -6), t] };
+      }
+    }
+    const inRange = (l, s, e) => l.date >= s && l.date <= e;
+
+    function summarize(logs) {
+      const s = { count: logs.length, vol: 0, price: 0, brands: {}, types: {}, days: new Set() };
+      logs.forEach(l => {
+        s.vol += l.volume; s.price += l.price || 0; s.days.add(l.date);
+        const b = l.brand || 'Unknown';
+        (s.brands[b] = s.brands[b] || { count: 0, vol: 0, price: 0 });
+        s.brands[b].count++; s.brands[b].vol += l.volume; s.brands[b].price += l.price || 0;
+        (s.types[l.type] = s.types[l.type] || { count: 0, vol: 0 });
+        s.types[l.type].count++; s.types[l.type].vol += l.volume;
+      });
+      s.std = stdDrinks(s.vol);
+      return s;
+    }
+
+    /* ================== Render dashboard ================== */
+    function updateDashboard() {
+      const t = state.today;
+      const r = getRange();
+      const logs = state.logs.filter(l => inRange(l, r.start, r.end));
+      const s = summarize(logs);
+      const prev = summarize(state.logs.filter(l => inRange(l, r.prev[0], r.prev[1])));
+      const totalDays = daysBetween(r.start, r.end);
+
+      $('periodTitle').textContent = r.label;
+      $('badgeTotalItems').textContent = `${s.count} รายการ`;
+
+      // ตัวเลขหลัก
+      const liters = s.vol / 1000;
+      $('kpiVolume').textContent = s.vol >= 1000 ? liters.toFixed(2) : num(s.vol);
+      $('kpiVolumeSub').textContent = s.vol >= 1000 ? 'ลิตร' : 'ml';
+      $('kpiExpense').textContent = num(s.price);
+      $('kpiExpenseSub').textContent = s.count && s.price ? `บาท · เฉลี่ย ${num(Math.round(s.price / s.count))}/ชิ้น` : 'บาท';
+      $('kpiStd').textContent = s.std.toFixed(1);
+      $('kpiStdSub').textContent = totalDays > 1 && s.days.size ? `เฉลี่ย ${(s.std / s.days.size).toFixed(1)}/วันที่ดื่ม` : 'หน่วย';
+
+      // ข้อสังเกตแบบภาษาพูด
+      const chip = (cls, text) => `<span class="px-2.5 py-1 rounded-full ${cls}">${text}</span>`;
+      const tone = {
+        up: 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300',
+        down: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300',
+        info: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+      };
+      const notes = [];
+      if (s.vol === 0) {
+        notes.push(chip(tone.down, state.loaded ? '🌿 ไม่ได้ดื่มในช่วงนี้' : 'กำลังโหลด...'));
+      } else if (prev.vol === 0) {
+        notes.push(chip(tone.up, `📈 ${r.prevLabel}ไม่ได้ดื่ม`));
+      } else {
+        const pct = Math.round(((s.vol - prev.vol) / prev.vol) * 100);
+        notes.push(pct === 0
+          ? chip(tone.info, `➖ เท่ากับ${r.prevLabel}`)
+          : chip(pct > 0 ? tone.up : tone.down, `${pct > 0 ? '📈 มากกว่า' : '📉 น้อยกว่า'}${r.prevLabel} ${Math.abs(pct)}%`));
+      }
+      if (totalDays > 1) notes.push(chip(tone.down, `🌿 ไม่ดื่ม ${totalDays - s.days.size} จาก ${totalDays} วัน`));
+      if (state.filter !== 'month') {
+        const monthSpend = state.logs.filter(l => l.date.startsWith(t.slice(0, 7))).reduce((a, l) => a + (l.price || 0), 0);
+        if (monthSpend > 0) notes.push(chip(tone.info, `💰 เดือนนี้จ่ายไป ${num(monthSpend)} บาท`));
+      }
+      $('insights').innerHTML = notes.join('');
+
+      const top = Object.entries(s.brands).sort((a, b) => b[1].vol - a[1].vol)[0];
+      $('detailHint').textContent = top ? `ดื่ม ${top[0]} มากสุด` : '';
+
+      renderBrandBreakdown(s);
+      renderTypeBreakdown(s);
+      renderHistory(logs);
+      renderChart(r);
+    }
+
+    const emptyHtml = msg => `<span class="text-slate-400">${msg}</span>`;
+
+    function renderBrandBreakdown(s) {
+      const el = $('brandBreakdown');
+      const entries = Object.entries(s.brands).sort((a, b) => b[1].vol - a[1].vol);
+      if (!entries.length) { el.innerHTML = emptyHtml(state.loaded ? 'ยังไม่มีข้อมูลในช่วงเวลานี้' : 'กำลังโหลด...'); return; }
+      const max = entries[0][1].vol || 1;
+      el.innerHTML = entries.map(([k, v]) => `
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-0.5">
+            <span class="font-medium truncate">${esc(k)} <span class="text-slate-400">× ${v.count}</span></span>
+            <span class="text-slate-500 dark:text-slate-400 shrink-0 tabular-nums">${num(v.vol)} ml${v.price > 0 ? ' · ' + num(v.price) + '฿' : ''}</span>
+          </div>
+          <div class="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div class="h-full rounded-full bg-amber-500" style="width:${Math.max(4, (v.vol / max) * 100)}%"></div>
+          </div>
+        </div>`).join('');
+    }
+
+    function renderTypeBreakdown(s) {
+      const el = $('typeBreakdown');
+      const entries = Object.entries(s.types).sort((a, b) => b[1].count - a[1].count);
+      if (!entries.length) { el.innerHTML = ''; return; }
+      el.innerHTML = entries.map(([k, v]) => {
+        const o = optByType(k);
+        return `<span class="inline-flex items-center gap-1 pl-1 pr-2.5 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-medium">
+          ${iconSvg(o ? o.icon : 'pint', 'w-5 h-7')} ${esc(k)} × ${round1(v.count)}
+        </span>`;
+      }).join('');
+    }
+
+    /* ================== เป้าหมาย ================== */
+    function fillGoalForm() {
+      if (!$('gsWeek')) return;
+      $('gsWeek').value = state.settings.weeklyStdGoal || '';
+      $('gsMonth').value = state.settings.monthlySpendGoal || '';
+    }
+
+    async function saveGoals() {
+      const payload = {
+        weeklyStdGoal: Number($('gsWeek').value) || 0,
+        monthlySpendGoal: Number($('gsMonth').value) || 0
+      };
+      const btn = $('gsSave');
+      btn.disabled = true;
+      try {
+        const res = await API.saveSettings(payload);
+        if (!res || !res.success) throw new Error('บันทึกไม่สำเร็จ');
+        state.settings = { ...state.settings, ...res.settings };
+        renderGoals();
+        buzz(20);
+        $('goalBox').open = false;
+        showToast('บันทึกเป้าหมายแล้ว');
+      } catch (e) {
+        showToast('บันทึกเป้าหมายไม่สำเร็จ: ' + errMsg(e), { error: true });
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function goalBar(label, value, goal, unit) {
+      if (!goal) return `<div class="text-[13px] text-slate-400">${label}: ยังไม่ได้ตั้งเป้า</div>`;
+      const pct = Math.round((value / goal) * 100);
+      const over = value > goal;
+      return `
+        <div class="flex items-baseline justify-between gap-2 text-[13px] mb-1">
+          <span class="text-slate-600 dark:text-slate-300">${label}</span>
+          <span class="tabular-nums ${over ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-slate-500 dark:text-slate-400'}">${num(round1(value))} / ${num(goal)}${unit} · ${pct}%</span>
+        </div>
+        <div class="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+          <div class="h-full rounded-full ${over ? 'bg-rose-500' : 'bg-amber-500'}" style="width:${Math.min(100, pct)}%"></div>
+        </div>`;
+    }
+
+    function renderGoals() {
+      if (!$('goalWeek')) return;
+      const t = state.today;
+      const dow = (parseIso(t).getDay() + 6) % 7; // จันทร์ = 0
+      const wStart = addDays(t, -dow);
+      const weekVol = state.logs.filter(l => inRange(l, wStart, t)).reduce((a, l) => a + l.volume, 0);
+      const monthPrefix = t.slice(0, 7);
+      const monthSpend = state.logs.filter(l => l.date.startsWith(monthPrefix)).reduce((a, l) => a + (l.price || 0), 0);
+
+      $('goalWeekRange').textContent = fmtRange(wStart, t);
+      $('goalWeek').innerHTML = goalBar('ดื่มมาตรฐานสัปดาห์นี้', stdDrinks(weekVol), state.settings.weeklyStdGoal, '');
+      $('goalMonth').innerHTML = goalBar('ค่าใช้จ่ายเดือนนี้', monthSpend, state.settings.monthlySpendGoal, ' ฿');
+    }
+
+    /* ================== ปฏิทินความถี่ (Heatmap) ================== */
+    function initHeat() {
+      const d = parseIso(state.today);
+      heat.y = d.getFullYear();
+      heat.m = d.getMonth();
+    }
+    function shiftHeat(n) {
+      const d = new Date(heat.y, heat.m + n, 1);
+      heat.y = d.getFullYear();
+      heat.m = d.getMonth();
+      renderHeatmap();
+    }
+    function renderHeatmap() {
+      if (!$('heatGrid')) return;
+      const td = parseIso(state.today);
+      $('heatTitle').textContent = `${THAI_MONTHS_FULL[heat.m]} ${heat.y + 543}`;
+      $('heatNext').disabled = heat.y > td.getFullYear() || (heat.y === td.getFullYear() && heat.m >= td.getMonth());
+
+      const prefix = `${heat.y}-${pad(heat.m + 1)}-`;
+      const byDay = {};
+      state.logs.forEach(l => { if (l.date.startsWith(prefix)) byDay[l.date] = (byDay[l.date] || 0) + l.volume; });
+      const values = Object.values(byDay);
+      const max = values.length ? Math.max(...values) : 0;
+      const total = values.reduce((a, v) => a + v, 0);
+
+      const first = new Date(heat.y, heat.m, 1).getDay();
+      const days = new Date(heat.y, heat.m + 1, 0).getDate();
+      let html = '<span></span>'.repeat(first);
+      for (let d = 1; d <= days; d++) {
+        const iso = `${prefix}${pad(d)}`;
+        const v = byDay[iso] || 0;
+        const future = iso > state.today;
+        const level = v === 0 ? 0 : (v / max <= 0.34 ? 1 : (v / max <= 0.67 ? 2 : 3));
+        html += `<button type="button" data-heat="${iso}" ${future ? 'disabled' : ''} title="${fmtDate(iso)} · ${num(v)} ml"
+          class="h-9 rounded-lg text-[13px] font-medium tabular-nums transition ${HEAT_CLASSES[level]} ${iso === state.today ? 'ring-2 ring-amber-500' : ''} ${future ? '!opacity-30' : ''}">${d}</button>`;
+      }
+      $('heatGrid').innerHTML = html;
+      $('heatSummary').textContent = values.length ? `ดื่ม ${values.length} วัน · ${num(total)} ml` : 'ยังไม่มีการดื่มในเดือนนี้';
+    }
+
+    /* ---------- รายการ: ย่อ/ขยายได้ทั้งส่วน และรายวัน ---------- */
+    // dayOpen[date] = true/false เมื่อผู้ใช้กดเอง, ถ้าไม่เคยกด: เปิดเฉพาะวันล่าสุด
+    const isDayOpen = (date, idx) => (date in state.dayOpen ? state.dayOpen[date] : idx === 0);
+
+    function setHistoryOpen(open) {
+      state.historyOpen = open;
+      store.set('historyOpen', open);
+      $('historyBody').classList.toggle('hidden', !open);
+      $('historyToggle').setAttribute('aria-expanded', open);
+      $('historyChev').style.transform = open ? 'rotate(90deg)' : '';
+      updateExpandAllBtn();
+    }
+
+    function updateExpandAllBtn() {
+      const days = [...document.querySelectorAll('#historyList details[data-day]')];
+      const btn = $('expandAllBtn');
+      btn.classList.toggle('hidden', !state.historyOpen || days.length < 2);
+      btn.textContent = days.every(d => d.open) ? 'ย่อทุกวัน' : 'ขยายทุกวัน';
+    }
+
+    function toggleAllDays() {
+      const days = [...document.querySelectorAll('#historyList details[data-day]')];
+      const open = !days.every(d => d.open);
+      days.forEach(d => { d.open = open; state.dayOpen[d.dataset.day] = open; });
+      updateExpandAllBtn();
+    }
+
+    function renderHistory(logs) {
+      const el = $('historyList');
+      const dayCount = new Set(logs.map(l => l.date)).size;
+      $('historyCount').textContent = state.loaded ? `${logs.length} รายการ${dayCount > 1 ? ` · ${dayCount} วัน` : ''}` : '';
+
+      if (!state.loaded) { el.innerHTML = Array.from({ length: 3 }, () => '<div class="skeleton h-10 rounded-lg"></div>').join(''); return; }
+      if (!logs.length) { el.innerHTML = '<div class="py-6 text-center text-slate-400"><div class="text-3xl mb-1">🫗</div>ยังไม่มีรายการในช่วงนี้</div>'; updateExpandAllBtn(); return; }
+
+      const groups = [];
+      logs.forEach(l => {
+        let g = groups[groups.length - 1];
+        if (!g || g.date !== l.date) groups.push(g = { date: l.date, items: [], vol: 0, price: 0 });
+        g.items.push(l); g.vol += l.volume; g.price += l.price || 0;
+      });
+
+      el.innerHTML = groups.map((g, idx) => `
+        <details data-day="${g.date}" ${isDayOpen(g.date, idx) ? 'open' : ''} class="rounded-xl border border-slate-200 dark:border-slate-700/70 overflow-hidden">
+          <summary class="cursor-pointer select-none flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 dark:bg-slate-800/60">
+            <span class="flex items-center gap-1.5 font-semibold text-sm">
+              <span class="chev inline-block transition-transform text-slate-400">›</span>
+              ${fmtDate(g.date)}${relDay(g.date) ? ` <span class="text-amber-600 dark:text-amber-400 font-medium">· ${relDay(g.date)}</span>` : ''}
+            </span>
+            <span class="text-[13px] text-slate-500 dark:text-slate-400 tabular-nums">${g.items.length} รายการ · ${num(g.vol)} ml${g.price ? ' · ' + num(g.price) + '฿' : ''}</span>
+          </summary>
+          <div class="divide-y divide-slate-100 dark:divide-slate-800 px-2">
+            ${g.items.map(item => {
+              const o = optByType(item.type);
+              return `
+              <div class="py-2 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  ${iconSvg(o ? o.icon : 'pint', 'w-6 h-8 shrink-0')}
+                  <div class="min-w-0">
+                    <p class="font-medium truncate">${esc(item.brand)} <span class="font-normal text-slate-500 dark:text-slate-400">${esc(item.type)} · ${num(item.volume)} ml</span></p>
+                    <p class="text-[13px] text-slate-400 truncate">${esc(item.time)} น.${item.price > 0 ? ` · <span class="text-emerald-600 dark:text-emerald-400 font-medium">${num(item.price)} ฿</span>` : ''}${item.groupPeople ? ` · <span class="text-amber-600 dark:text-amber-400">👥 หาร ${item.groupPeople} คน (โต๊ะ ${item.groupItems})</span>` : ''}${item.note ? ` · ${esc(item.note)}` : ''}</p>
+                  </div>
+                </div>
+                <div class="flex shrink-0">
+                  <button type="button" data-action="edit" data-id="${esc(item.id)}" class="px-2 py-1 text-[13px] text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg">แก้ไข</button>
+                  <button type="button" data-action="delete" data-id="${esc(item.id)}" class="px-2 py-1 text-[13px] text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg">ลบ</button>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+        </details>`).join('');
+      updateExpandAllBtn();
+    }
+
+    function renderChart(r) {
+      if (typeof Chart === 'undefined') return;
+      const isDark = document.documentElement.classList.contains('dark');
+      const [cs, ce] = r.chart;
+      const isPrice = state.metric === 'price';
+      const totals = {};
+      state.logs.forEach(l => { if (l.date >= cs && l.date <= ce) totals[l.date] = (totals[l.date] || 0) + (isPrice ? (l.price || 0) : l.volume); });
+
+      const labels = [], data = [], colors = [];
+      const base = isPrice ? '16,185,129' : '245,158,11';
+      for (let d = cs; d <= ce; d = addDays(d, 1)) {
+        const dt = parseIso(d);
+        labels.push(r.monthly ? String(dt.getDate()) : `${dt.getDate()} ${THAI_MONTHS[dt.getMonth()]}`);
+        data.push(totals[d] || 0);
+        colors.push(`rgba(${base},${d >= r.start && d <= r.end ? 1 : 0.35})`);
+      }
+      $('chartTitle').textContent = r.monthly ? 'กราฟรายวันในเดือนนี้' : `กราฟรายวัน · ${fmtRange(cs, ce)}`;
+      const tick = isDark ? '#94a3b8' : '#64748b';
+      const unit = isPrice ? ' ฿' : ' ml';
+
+      if (!state.chart) {
+        state.chart = new Chart($('dailyChart').getContext('2d'), {
+          type: 'bar',
+          data: { labels, datasets: [{ data, backgroundColor: colors, borderRadius: 6, maxBarThickness: 28 }] },
+          options: {
+            responsive: true, maintainAspectRatio: false, animation: { duration: 250 },
+            plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ' ' + num(c.parsed.y) + (state.metric === 'price' ? ' ฿' : ' ml') } } },
+            scales: {
+              x: { grid: { display: false }, ticks: { font: { family: 'Prompt', size: 12 }, autoSkip: true, maxRotation: 0 } },
+              y: { beginAtZero: true, ticks: { font: { family: 'Prompt', size: 12 }, precision: 0 } }
+            }
+          }
+        });
+      }
+      const c = state.chart;
+      c.data.labels = labels;
+      c.data.datasets[0].data = data;
+      c.data.datasets[0].backgroundColor = colors;
+      c.options.scales.x.ticks.color = tick;
+      c.options.scales.y.ticks.color = tick;
+      c.options.scales.y.grid.color = isDark ? '#1e293b' : '#f1f5f9';
+      c.options.scales.y.ticks.callback = v => num(v) + (v ? unit : '');
+      c.update();
+    }
+
+    function setChartMetric(metric) {
+      state.metric = metric;
+      store.set('metric', metric);
+      updateMetricButtons();
+      renderChart(getRange());
+    }
+    function updateMetricButtons() {
+      const vol = state.metric === 'volume';
+      $('metric-volume').classList.toggle('bg-amber-500', vol);
+      $('metric-volume').classList.toggle('text-white', vol);
+      $('metric-price').classList.toggle('bg-emerald-600', !vol);
+      $('metric-price').classList.toggle('text-white', !vol);
+    }
+
+    /* ================== Export / Share ================== */
+    function buildLineSummaryText() {
+      const r = getRange();
+      const s = summarize(state.logs.filter(l => inRange(l, r.start, r.end)));
+      const lines = Object.entries(s.brands).sort((a, b) => b[1].vol - a[1].vol).map(([k, v]) =>
+        `• ${k} × ${round1(v.count)} (${num(v.vol)} ml${v.price > 0 ? ` · ${num(v.price)} บาท` : ''})`);
+      const totalDays = daysBetween(r.start, r.end);
+      return [
+        `🍺 สรุปการดื่มเบียร์`,
+        `📅 ${r.label}`,
+        `━━━━━━━━━━━━━━`,
+        lines.length ? lines.join('\n') : '• ยังไม่มีรายการดื่ม',
+        `━━━━━━━━━━━━━━`,
+        `📊 รวม: ${s.count} รายการ`,
+        `💧 ปริมาณ: ${num(s.vol)} ml (${(s.vol / 1000).toFixed(2)} ลิตร)`,
+        `🧪 ดื่มมาตรฐาน ≈ ${s.std.toFixed(1)}`,
+        totalDays > 1 ? `🌿 วันที่ไม่ดื่ม: ${totalDays - s.days.size}/${totalDays} วัน` : null,
+        `💰 ค่าใช้จ่าย: ${num(s.price)} บาท`
+      ].filter(Boolean).join('\n');
+    }
+
+    async function copyLineText() {
+      const text = buildLineSummaryText();
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        if (!ok) return showToast('คัดลอกไม่สำเร็จ', { error: true });
+      }
+      showToast('คัดลอกข้อความสรุปสำหรับ LINE แล้ว');
+    }
+
+    function shareToLine() {
+      window.open('https://line.me/R/share?text=' + encodeURIComponent(buildLineSummaryText()), '_blank', 'noopener');
+    }
+
+    /** ส่งออกประวัติทั้งหมดเป็น CSV (เปิดใน Excel/Sheets ได้, มี BOM รองรับภาษาไทย) */
+    function exportCsv() {
+      if (!state.logs.length) return showToast('ยังไม่มีข้อมูลให้ส่งออก', { error: true });
+      const head = ['ID', 'Date', 'Time', 'Brand', 'Type', 'Volume_ml', 'Price', 'Note', 'Group_People', 'Group_Items'];
+      const rows = state.logs.slice().sort((a, b) => {
+        const ka = a.date + ' ' + a.time, kb = b.date + ' ' + b.time;
+        return ka < kb ? -1 : (ka > kb ? 1 : 0);
+      });
+      const lines = [head.map(csvCell).join(',')].concat(rows.map(l => [
+        l.id, l.date, l.time, l.brand, l.type, l.volume, l.price, l.note, l.groupPeople || 0, l.groupItems || 0
+      ].map(csvCell).join(',')));
+      const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.download = `beer-logs-${state.today}.csv`;
+      a.href = URL.createObjectURL(blob);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      showToast(`ส่งออก ${rows.length} รายการแล้ว`);
+    }
+
+    async function exportImage(btn) {
+      if (typeof html2canvas === 'undefined') return showToast('ไม่สามารถโหลดตัวสร้างรูปภาพได้', { error: true });
+      btn.disabled = true;
+      showToast('กำลังสร้างรูปภาพ...');
+      try {
+        const isDark = document.documentElement.classList.contains('dark');
+        // เปิดส่วนรายละเอียดชั่วคราว ให้รูปมีข้อมูลครบ
+        const box = $('detailBox'), wasOpen = box.open;
+        box.open = true;
+        let canvas;
+        try {
+          canvas = await html2canvas($('export-card'), { scale: 2, backgroundColor: isDark ? '#0f172a' : '#ffffff', useCORS: true });
+        } finally {
+          box.open = wasOpen;
+        }
+        const d = parseIso(state.today);
+        const filename = `Beer-Summary-${d.getDate()}-${d.getMonth() + 1}-${d.getFullYear() + 543}.png`;
+        const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
+        const file = blob && new File([blob], filename, { type: 'image/png' });
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+          try { await navigator.share({ files: [file], title: 'สรุปการดื่มเบียร์' }); showToast('แชร์รูปภาพแล้ว'); return; }
+          catch (e) { if (e && e.name === 'AbortError') return; }
+        }
+        const a = document.createElement('a');
+        a.download = filename;
+        a.href = blob ? URL.createObjectURL(blob) : canvas.toDataURL('image/png');
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => { if (a.href.startsWith('blob:')) URL.revokeObjectURL(a.href); }, 4000);
+        showToast('บันทึกรูปภาพเรียบร้อย');
+      } catch (e) {
+        showToast('สร้างรูปภาพไม่สำเร็จ: ' + errMsg(e), { error: true });
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    /* ================== Theme ================== */
+    function toggleTheme() {
+      const next = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+      try { localStorage.setItem('beer_tracker_theme', next); } catch (e) {}
+      applyTheme(next);
+    }
+    function applyTheme(mode) {
+      document.documentElement.classList.toggle('dark', mode === 'dark');
+      $('themeBtn').textContent = mode === 'dark' ? '☀️ โหมดสว่าง' : '🌙 โหมดมืด';
+      if (state.chart) renderChart(getRange());
+    }
+
+    /* ================== Toast ================== */
+    function showToast(msg, opts = {}) {
+      const toast = $('toast');
+      const actionBtn = $('toastAction');
+      $('toastMsg').textContent = msg;
+      toast.classList.toggle('!bg-rose-600', !!opts.error);
+      toast.classList.toggle('!text-white', !!opts.error);
+      if (opts.action) {
+        actionBtn.textContent = opts.action;
+        actionBtn.classList.remove('hidden');
+        actionBtn.onclick = () => { hideToast(); opts.onAction && opts.onAction(); };
+      } else {
+        actionBtn.classList.add('hidden');
+        actionBtn.onclick = null;
+      }
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(hideToast, opts.action ? 5000 : 2800);
+    }
+    function hideToast() { $('toast').classList.add('hidden'); $('toast').classList.remove('flex'); }
+  </script>
+  <style type="text/tailwindcss">
+    .field { @apply w-full text-sm px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-amber-500; }
+    .group-box[open] > summary .chev { transform: rotate(90deg); }
+  </style>
+</body>
+</html>
