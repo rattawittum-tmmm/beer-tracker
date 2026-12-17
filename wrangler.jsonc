@@ -1,0 +1,8 @@
+// Cloudflare Workers: เสิร์ฟไฟล์ในโฟลเดอร์ public เป็นเว็บไซต์ (ไม่มีขั้นตอน build)
+{
+  "name": "beer-tracker",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public"
+  }
+}
